@@ -22,7 +22,8 @@ internal static class Program
             ("Dealer stands on hard and soft 17", DealerDecisions),
             ("Natural, push, win, loss and bust", Outcomes),
             ("Incomplete hands are rejected", IncompleteHands),
-            ("Null inputs and random bounds", InvalidInputs)
+            ("Null inputs and random bounds", InvalidInputs),
+            ("Exact payouts and money conservation", SettlementChecks.Payouts)
         };
 
         int failed = 0;

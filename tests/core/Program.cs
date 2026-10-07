@@ -23,7 +23,9 @@ internal static class Program
             ("Natural, push, win, loss and bust", Outcomes),
             ("Incomplete hands are rejected", IncompleteHands),
             ("Null inputs and random bounds", InvalidInputs),
-            ("Exact payouts and money conservation", SettlementChecks.Payouts)
+            ("Exact payouts and money conservation", SettlementChecks.Payouts),
+            ("Round phases, hidden card and one settlement", RoundChecks.PhasesAndPrivacy),
+            ("Shift progress and seeded replay", RoundChecks.ShiftProgress)
         };
 
         int failed = 0;

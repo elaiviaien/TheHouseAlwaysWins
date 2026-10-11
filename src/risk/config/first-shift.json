@@ -1,0 +1,8 @@
+{
+  "Maximum": 100,
+  "Events": {
+    "round-loss": { "Boss": 5, "Crowd": 0, "Cause": "Казино втратило гроші в раунді." },
+    "missed-target": { "Boss": 15, "Crowd": 0, "Cause": "План зміни не виконано." },
+    "noticed-trick": { "Boss": 0, "Crowd": 10, "Cause": "Гість помітив трюк." }
+  }
+}

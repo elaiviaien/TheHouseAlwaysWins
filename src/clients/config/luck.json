@@ -1,0 +1,14 @@
+{
+  "DefaultDealerLuck": 50,
+  "DefaultClientLuck": 50,
+  "MinimumLuck": 0,
+  "MaximumLuck": 100,
+  "ToolDealerLuckBonus": 0,
+  "ToolClientLuckDrain": 0,
+  "MinigameDealerLuckGain": 8,
+  "MinigameClientLuckDrain": 6,
+  "MinigameFailureDealerPenalty": 10,
+  "ClientCheatLuckSurge": 12,
+  "StreakBonusPerStep": 2,
+  "MaximumStreakMultiplier": 3
+}

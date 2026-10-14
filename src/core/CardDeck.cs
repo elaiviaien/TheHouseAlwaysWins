@@ -39,10 +39,34 @@ public sealed class CardDeck
         return card;
     }
 
+    public Card PeekTop()
+    {
+        EnsureNotEmpty();
+        return _cards[0];
+    }
+
     public Card PeekBottom()
     {
         EnsureNotEmpty();
         return _cards[^1];
+    }
+
+    public Card DrawBottom()
+    {
+        EnsureNotEmpty();
+        Card card = _cards[^1];
+        _cards.RemoveAt(_cards.Count - 1);
+        return card;
+    }
+
+    public void MoveBottomToTop()
+    {
+        EnsureNotEmpty();
+        if (_cards.Count == 1)
+            return;
+        Card card = _cards[^1];
+        _cards.RemoveAt(_cards.Count - 1);
+        _cards.Insert(0, card);
     }
 
     private void EnsureNotEmpty()

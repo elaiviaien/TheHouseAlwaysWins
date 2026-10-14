@@ -1,0 +1,7 @@
+{
+  "SlotJackpotDelta": 15,
+  "SlotPairDelta": 8,
+  "SlotMissPenalty": 6,
+  "CoinFlipWinDelta": 10,
+  "CoinFlipLossPenalty": 8
+}

@@ -1,0 +1,12 @@
+{
+  "peekHold": 0.6,
+  "peekReveal": 1.0,
+  "swapDuration": 2.0,
+  "quietStart": 0.4,
+  "quietEnd": 0.62,
+  "repeatNarrowing": 0.045,
+  "minimumWindow": 0.06,
+  "extendedBonus": 0.12,
+  "mirrorBonus": 0.7,
+  "glovesBonus": 0.08
+}

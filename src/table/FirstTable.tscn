@@ -50,6 +50,16 @@ custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="Peek" type="Button" parent="Content/Actions"]
+custom_minimum_size = Vector2(124, 42)
+layout_mode = 2
+text = "Підглянути"
+
+[node name="Swap" type="Button" parent="Content/Actions"]
+custom_minimum_size = Vector2(118, 42)
+layout_mode = 2
+text = "Підміна"
+
 [node name="Pause" type="Button" parent="Content/Actions"]
 custom_minimum_size = Vector2(112, 42)
 layout_mode = 2

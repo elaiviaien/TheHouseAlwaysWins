@@ -25,7 +25,11 @@ internal static class Program
             ("Null inputs and random bounds", InvalidInputs),
             ("Exact payouts and money conservation", SettlementChecks.Payouts),
             ("Round phases, hidden card and one settlement", RoundChecks.PhasesAndPrivacy),
-            ("Shift progress and seeded replay", RoundChecks.ShiftProgress)
+            ("Shift progress and seeded replay", RoundChecks.ShiftProgress),
+            ("Shift playlist rotates blackjack, roulette and dice", TableModesChecks.PlaylistCoversAllThreeTables),
+            ("Roulette european wheel payouts and steering", TableModesChecks.RoulettePayoutsAndSteering),
+            ("Dice roll, banking and loaded face", TableModesChecks.DiceRollAndBank),
+            ("Card peek, bottom swap and reorder", CardTrickChecks.PeekSwapAndReorder)
         };
 
         int failed = 0;

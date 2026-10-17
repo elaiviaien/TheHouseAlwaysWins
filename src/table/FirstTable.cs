@@ -3,6 +3,7 @@ using Godot;
 using House.Clients;
 using House.Core;
 using House.Risk;
+using House.Table.Logic;
 
 namespace House.Table;
 
@@ -15,12 +16,19 @@ public partial class FirstTable : PanelContainer
     private Label _cards = null!;
     private Label _result = null!;
     private Button _advance = null!;
+    private Button _peek = null!;
+    private Button _swap = null!;
     private Button _pause = null!;
     private BlackjackShift? _shift;
+    private CasinoGameType[] _playlist = Array.Empty<CasinoGameType>();
+    private TimingConfig? _timing;
     private RiskService? _risk;
     private RegularClient? _guest;
     private IRandom? _bets;
     private RoundResult? _lastResult;
+    private Card? _peekedBottom;
+    private double _swapCursor;
+    private int _swapRepetitions;
     private string _cause = "";
     private bool _paused;
 
@@ -31,11 +39,21 @@ public partial class FirstTable : PanelContainer
         _cards = GetNode<Label>("Content/Cards");
         _result = GetNode<Label>("Content/Result");
         _advance = GetNode<Button>("Content/Actions/Advance");
+        _peek = GetNode<Button>("Content/Actions/Peek");
+        _swap = GetNode<Button>("Content/Actions/Swap");
         _pause = GetNode<Button>("Content/Actions/Pause");
         _advance.Pressed += Advance;
+        _peek.Pressed += PeekBottom;
+        _swap.Pressed += AttemptSwap;
         _pause.Pressed += TogglePause;
         Render();
         _advance.GrabFocus();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!_paused && _shift is { Finished: false } && _timing is not null)
+            _swapCursor = (_swapCursor + delta / _timing.SwapDuration) % 1.0;
     }
 
     public override void _UnhandledKeyInput(InputEvent input)
@@ -64,14 +82,20 @@ public partial class FirstTable : PanelContainer
 
         if (_shift is null)
         {
-            _shift = new BlackjackShift(Read<ShiftSettings>("core/config/first-shift.json"), new SeededRandom(Seed));
+            var settings = Read<ShiftSettings>("core/config/first-shift.json");
+            _shift = new BlackjackShift(settings, new SeededRandom(Seed));
+            _playlist = ShiftGamePlaylist.Generate(settings.RoundLimit, new SeededRandom(Seed ^ 0x5A));
+            _timing = Read<TimingConfig>("table/config/timing.json");
             _guest = new RegularClient(Read<GuestSettings>("clients/config/regular-guest.json"));
             _risk = new RiskService(Read<RiskSettings>("risk/config/first-shift.json"));
             _bets = new SeededRandom(~Seed);
+            _peekedBottom = null;
+            _swapRepetitions = 0;
         }
         else if (_shift.Finished)
         {
             _shift = null;
+            _peekedBottom = null;
         }
         else if (_shift.CurrentRound is null or { Phase: RoundPhase.Reaction })
         {
@@ -80,6 +104,7 @@ public partial class FirstTable : PanelContainer
                 round.PlaceBet(seat, _guest!.ChooseStake(_bets!));
             round.CloseBets();
             _lastResult = null;
+            _peekedBottom = null;
             _cause = "";
         }
         else
@@ -110,6 +135,33 @@ public partial class FirstTable : PanelContainer
         Render();
     }
 
+    private void PeekBottom()
+    {
+        if (_paused || _shift?.CurrentRound is not { } round)
+            return;
+        _peekedBottom = round.PeekBottomCard();
+        Render();
+    }
+
+    private void AttemptSwap()
+    {
+        if (_paused || _shift?.CurrentRound is not { Phase: RoundPhase.ClientTurns } round || _timing is null)
+            return;
+        var snapshot = round.Snapshot();
+        int seat = snapshot.ActiveSeat!.Value;
+        QuietWindow window = _timing.WindowFor(_swapRepetitions++, extended: false, gloves: false);
+        if (window.Contains(_swapCursor))
+        {
+            round.ActWithBottomCard(seat);
+            _peekedBottom = null;
+        }
+        else
+        {
+            AddCause(_risk!.Apply("noticed-trick", $"swap-{_shift.CompletedRounds}-{_swapRepetitions}"));
+        }
+        Render();
+    }
+
     private void AddCause(RiskChange? change)
     {
         if (change is not null)
@@ -120,19 +172,23 @@ public partial class FirstTable : PanelContainer
     {
         var shift = _shift;
         var round = shift?.CurrentRound?.Snapshot();
+        string tableName = shift is null || _playlist.Length == 0
+            ? "Стіл блекджеку"
+            : ShiftGamePlaylist.DisplayName(_playlist[Math.Min(shift.CompletedRounds, _playlist.Length - 1)]);
         _heading.Text = _paused ? "Пауза" : shift switch
         {
             null => "The House Always Wins",
             { Finished: true, MetTarget: true } => "План зміни виконано",
             { Finished: true } => "План зміни не виконано",
-            { CurrentRound: null } => "Початок зміни",
-            _ => "Стіл блекджеку"
+            { CurrentRound: null } => $"Початок зміни · {tableName}",
+            _ => $"Стіл: {tableName}"
         };
-        _progress.Text = shift is null ? "Одна зміна за столом блекджеку." :
+        _progress.Text = shift is null ? "Одна зміна за столами казино." :
             $"Раунди {shift.CompletedRounds}/{shift.Settings.RoundLimit}    Прибуток {shift.Profit:0.###}/{shift.Settings.ProfitTarget:0.###}" +
-            $"\nГнів {_risk!.Boss}/{_risk.Maximum}    Підозра {_risk.Crowd}/{_risk.Maximum}";
+            $"\nГнів {_risk!.Boss}/{_risk.Maximum}    Підозра {_risk.Crowd}/{_risk.Maximum}" +
+            (_peekedBottom is null ? "" : $"    Нижня карта: {Rank(_peekedBottom.Rank)}{Suit(_peekedBottom.Suit)}");
         _cards.Text = round is null ? "" : Describe(round);
-        _result.Text = shift is null || _lastResult is null ? "" :
+        _result.Text = shift is null || _lastResult is null ? _cause :
             string.Join("\n", _lastResult.Payouts.Select(payout => $"Гість {payout.Seat + 1} отримав {payout.Returned:0.###}")) +
             $"\nПрибуток раунду {_lastResult.CasinoProfit:0.###}\n{_cause}";
 
@@ -145,6 +201,10 @@ public partial class FirstTable : PanelContainer
             _ => "Наступний раунд"
         };
         _advance.Disabled = _paused;
+        _peek.Visible = shift is { Finished: false } && round?.Phase is RoundPhase.BetsClosed or RoundPhase.ClientTurns;
+        _peek.Disabled = _paused;
+        _swap.Visible = shift is { Finished: false } && round?.Phase == RoundPhase.ClientTurns;
+        _swap.Disabled = _paused;
         _pause.Visible = shift is { Finished: false };
         _pause.Text = _paused ? "Продовжити" : "Пауза";
     }

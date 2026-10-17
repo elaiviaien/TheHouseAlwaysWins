@@ -13,3 +13,18 @@ if (risk.Apply("loss", "r1") != new RiskChange(7, 0, "Збиток.")
     || risk.Boss != 10 || risk.Crowd != 9)
     throw new InvalidOperationException("Risk must clamp, keep both scales separate, and apply each event once.");
 Console.WriteLine("PASS: separate risk scales, actual deltas and duplicate prevention");
+
+var tableRisk = new RiskService(new RiskSettings(100, new()
+{
+    ["failed-swap"] = new RiskEvent(0, 12, "Підміну карти помітили за столом."),
+    ["magnet-overheat"] = new RiskEvent(0, 14, "Перегрів магніту привернув увагу за колесом рулетки."),
+    ["dice-exposed"] = new RiskEvent(0, 11, "Неприродний кидок костей викликав підозру.")
+}));
+
+var swap = TrickRiskBridge.ApplyTrickExposure(tableRisk, "failed-swap", "t1");
+var magnet = TrickRiskBridge.ApplyTrickExposure(tableRisk, "magnet-overheat", "t2");
+var dice = TrickRiskBridge.ApplyTrickExposure(tableRisk, "dice-exposed", "t3");
+
+if (swap?.CrowdDelta != 12 || magnet?.CrowdDelta != 14 || dice?.CrowdDelta != 11 || tableRisk.Crowd != 37)
+    throw new InvalidOperationException("Table trick exposures must apply exact crowd risk deltas.");
+Console.WriteLine("PASS: table trick exposure risk events");

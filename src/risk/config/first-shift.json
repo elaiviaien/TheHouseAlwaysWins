@@ -3,6 +3,9 @@
   "Events": {
     "round-loss": { "Boss": 5, "Crowd": 0, "Cause": "Казино втратило гроші в раунді." },
     "missed-target": { "Boss": 15, "Crowd": 0, "Cause": "План зміни не виконано." },
-    "noticed-trick": { "Boss": 0, "Crowd": 10, "Cause": "Гість помітив трюк." }
+    "noticed-trick": { "Boss": 0, "Crowd": 10, "Cause": "Гість помітив трюк." },
+    "failed-swap": { "Boss": 0, "Crowd": 12, "Cause": "Підміну карти помітили за столом." },
+    "magnet-overheat": { "Boss": 0, "Crowd": 14, "Cause": "Перегрів магніту привернув увагу за колесом рулетки." },
+    "dice-exposed": { "Boss": 0, "Crowd": 11, "Cause": "Неприродний кидок костей викликав підозру." }
   }
 }

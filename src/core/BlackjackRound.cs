@@ -19,6 +19,25 @@ public sealed class BlackjackRound
     }
 
     public RoundPhase Phase { get; private set; } = RoundPhase.BetsOpen;
+    public int RemainingDeckCards => _deck.RemainingCount;
+
+    public Card PeekTopCard()
+    {
+        RequireTrickPhase();
+        return _deck.PeekTop();
+    }
+
+    public Card PeekBottomCard()
+    {
+        RequireTrickPhase();
+        return _deck.PeekBottom();
+    }
+
+    public void MoveBottomCardToTop()
+    {
+        RequireTrickPhase();
+        _deck.MoveBottomToTop();
+    }
 
     public RoundSnapshot Snapshot()
     {
@@ -86,6 +105,16 @@ public sealed class BlackjackRound
         AdvancePastFinishedHands();
     }
 
+    public void ActWithBottomCard(int seat)
+    {
+        RequirePhase(RoundPhase.ClientTurns);
+        if (seat != _activeSeat)
+            throw new InvalidOperationException("It is not this guest's turn.");
+
+        _guests[seat].Add(_deck.DrawBottom());
+        AdvancePastFinishedHands();
+    }
+
     public void StepDealer()
     {
         RequirePhase(RoundPhase.DealerTurn);
@@ -111,6 +140,12 @@ public sealed class BlackjackRound
             _activeSeat++;
         if (_activeSeat == _guests.Length)
             Phase = RoundPhase.DealerTurn;
+    }
+
+    private void RequireTrickPhase()
+    {
+        if (Phase is RoundPhase.BetsOpen or RoundPhase.Settlements or RoundPhase.Reaction)
+            throw new InvalidOperationException($"Card plan tricks are unavailable during {Phase}.");
     }
 
     private void RequirePhase(RoundPhase expected)

@@ -1,0 +1,14 @@
+{
+  "periodSeconds": 3.2,
+  "durationSeconds": 10,
+  "contactWidth": 0.025,
+  "magnetDrain": 0.28,
+  "pedalDrain": 0.16,
+  "magnetHeat": 0.65,
+  "pedalHeat": 0.38,
+  "cooling": 0.42,
+  "pedalSpeed": 0.38,
+  "doseThresholds": [0.12, 0.30, 0.52],
+  "exposureHeat": 0.8,
+  "assistedContactMultiplier": 1.6
+}

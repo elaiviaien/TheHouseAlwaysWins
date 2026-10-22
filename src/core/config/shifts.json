@@ -1,0 +1,7 @@
+{
+  "Shifts": [
+    { "RoundLimit": 6, "ProfitTarget": 10, "GuestCount": 2 },
+    { "RoundLimit": 6, "ProfitTarget": 25, "GuestCount": 2 },
+    { "RoundLimit": 8, "ProfitTarget": 45, "GuestCount": 3 }
+  ]
+}

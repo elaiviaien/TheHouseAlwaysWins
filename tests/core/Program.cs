@@ -30,7 +30,8 @@ internal static class Program
             ("Roulette european wheel payouts and steering", TableModesChecks.RoulettePayoutsAndSteering),
             ("Dice roll, banking and loaded face", TableModesChecks.DiceRollAndBank),
             ("Card peek, bottom swap and reorder", CardTrickChecks.PeekSwapAndReorder),
-            ("Dealer ledger reconciles salary, bonus, tips and expenses", LedgerChecks.ReconcilesSalaryBonusTipsAndExpenses)
+            ("Dealer ledger reconciles salary, bonus, tips and expenses", LedgerChecks.ReconcilesSalaryBonusTipsAndExpenses),
+            ("Multi-shift progression and checkpoint round-trip", ShiftCheckpointChecks.MultiShiftProgressionAndCheckpointRoundTrip)
         };
 
         int failed = 0;

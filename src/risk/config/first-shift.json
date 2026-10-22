@@ -6,6 +6,7 @@
     "noticed-trick": { "Boss": 0, "Crowd": 10, "Cause": "Гість помітив трюк." },
     "failed-swap": { "Boss": 0, "Crowd": 12, "Cause": "Підміну карти помітили за столом." },
     "magnet-overheat": { "Boss": 0, "Crowd": 14, "Cause": "Перегрів магніту привернув увагу за колесом рулетки." },
-    "dice-exposed": { "Boss": 0, "Crowd": 11, "Cause": "Неприродний кидок костей викликав підозру." }
+    "dice-exposed": { "Boss": 0, "Crowd": 11, "Cause": "Неприродний кидок костей викликав підозру." },
+    "clean-shift-relief": { "Boss": -8, "Crowd": -6, "Cause": "Спокійна зміна знизила напругу боса й залу." }
   }
 }

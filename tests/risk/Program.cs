@@ -28,3 +28,10 @@ var dice = TrickRiskBridge.ApplyTrickExposure(tableRisk, "dice-exposed", "t3");
 if (swap?.CrowdDelta != 12 || magnet?.CrowdDelta != 14 || dice?.CrowdDelta != 11 || tableRisk.Crowd != 37)
     throw new InvalidOperationException("Table trick exposures must apply exact crowd risk deltas.");
 Console.WriteLine("PASS: table trick exposure risk events");
+
+var summary = RiskSummary.FromService(tableRisk);
+string formatted = RiskSummary.FormatChange(swap!);
+if (summary.Crowd != 37 || !summary.Headline.Contains("37/100")
+    || formatted != "Підозра +12: Підміну карти помітили за столом.")
+    throw new InvalidOperationException($"Unexpected risk summary or formatting: {formatted}");
+Console.WriteLine("PASS: shift risk summary and change formatting");

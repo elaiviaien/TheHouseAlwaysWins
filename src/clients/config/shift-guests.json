@@ -1,0 +1,7 @@
+{
+  "ShiftProfiles": [
+    { "MinimumStake": 5, "MaximumStake": 15, "StandTotal": 16 },
+    { "MinimumStake": 10, "MaximumStake": 25, "StandTotal": 17 },
+    { "MinimumStake": 15, "MaximumStake": 35, "StandTotal": 17 }
+  ]
+}

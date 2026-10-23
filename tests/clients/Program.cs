@@ -33,3 +33,23 @@ var flip = LuckMinigameEffects.FlipCoin(luck, LuckTarget.Guests, guessHeads: tru
 if (string.IsNullOrWhiteSpace(spin.Luck.LastReason) || string.IsNullOrWhiteSpace(flip.Luck.LastReason))
     throw new InvalidOperationException("Luck minigames must update luck with a readable reason.");
 Console.WriteLine("PASS: slot machine and coin flip luck modifiers");
+
+var roster = new ShiftGuestRoster(new[]
+{
+    new GuestSettings(5, 15, 16),
+    new GuestSettings(10, 25, 17),
+    new GuestSettings(15, 35, 17)
+});
+if (roster.ForShift(0).MinimumStake != 5 || roster.ForShift(2).MaximumStake != 35)
+    throw new InvalidOperationException("Shift guest roster must scale stakes across shifts.");
+
+var streakLuck = new LuckState(luckConfig);
+streakLuck.RecordDealerMinigame(success: true);
+streakLuck.RecordDealerMinigame(success: true);
+var streakBonus = LuckStreakBonus.Calculate(streakLuck.Snapshot(), baseTipPerStreak: 2m);
+if (streakBonus.Streak != 2 || streakBonus.Multiplier != 2m || streakBonus.BonusTips != 8m)
+    throw new InvalidOperationException("Luck streak bonus must scale with active streak multiplier.");
+streakLuck.RecordDealerMinigame(success: false);
+if (LuckStreakBonus.Calculate(streakLuck.Snapshot(), baseTipPerStreak: 2m).BonusTips != 0m)
+    throw new InvalidOperationException("Failed trick must reset streak bonus to zero.");
+Console.WriteLine("PASS: shift guest roster and luck streak bonus");

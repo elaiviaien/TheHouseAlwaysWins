@@ -22,6 +22,10 @@ public partial class FirstTable : PanelContainer
     private BlackjackShift? _shift;
     private CasinoGameType[] _playlist = Array.Empty<CasinoGameType>();
     private TimingConfig? _timing;
+    private EconomySettings? _economy;
+    private DealerLedger _ledger = new();
+    private MoneyReport? _report;
+    private LuckState? _luck;
     private RiskService? _risk;
     private RegularClient? _guest;
     private IRandom? _bets;
@@ -86,15 +90,19 @@ public partial class FirstTable : PanelContainer
             _shift = new BlackjackShift(settings, new SeededRandom(Seed));
             _playlist = ShiftGamePlaylist.Generate(settings.RoundLimit, new SeededRandom(Seed ^ 0x5A));
             _timing = Read<TimingConfig>("table/config/timing.json");
+            _economy = Read<EconomySettings>("core/config/economy.json");
+            _luck = new LuckState(Read<LuckConfig>("clients/config/luck.json"));
             _guest = new RegularClient(Read<GuestSettings>("clients/config/regular-guest.json"));
             _risk = new RiskService(Read<RiskSettings>("risk/config/first-shift.json"));
             _bets = new SeededRandom(~Seed);
+            _report = null;
             _peekedBottom = null;
             _swapRepetitions = 0;
         }
         else if (_shift.Finished)
         {
             _shift = null;
+            _report = null;
             _peekedBottom = null;
         }
         else if (_shift.CurrentRound is null or { Phase: RoundPhase.Reaction })
@@ -127,8 +135,13 @@ public partial class FirstTable : PanelContainer
                     _lastResult = _shift.FinishRound();
                     if (_lastResult.CasinoProfit < 0)
                         AddCause(_risk!.Apply("round-loss", $"round-{_lastResult.Number}"));
-                    if (_shift.Finished && !_shift.MetTarget)
-                        AddCause(_risk!.Apply("missed-target", "shift-end"));
+                    if (_shift.Finished)
+                    {
+                        if (!_shift.MetTarget)
+                            AddCause(_risk!.Apply("missed-target", "shift-end"));
+                        _ledger.RecordShiftPay(_shift.Profit, _shift.MetTarget, _economy!);
+                        _report = _ledger.BuildReport();
+                    }
                     break;
             }
         }
@@ -153,11 +166,13 @@ public partial class FirstTable : PanelContainer
         if (window.Contains(_swapCursor))
         {
             round.ActWithBottomCard(seat);
+            _luck?.RecordDealerMinigame(success: true);
             _peekedBottom = null;
         }
         else
         {
-            AddCause(_risk!.Apply("noticed-trick", $"swap-{_shift.CompletedRounds}-{_swapRepetitions}"));
+            _luck?.RecordDealerMinigame(success: false);
+            AddCause(_risk!.Apply("failed-swap", $"swap-{_shift.CompletedRounds}-{_swapRepetitions}"));
         }
         Render();
     }
@@ -165,7 +180,10 @@ public partial class FirstTable : PanelContainer
     private void AddCause(RiskChange? change)
     {
         if (change is not null)
-            _cause = string.IsNullOrEmpty(_cause) ? change.Cause : $"{_cause}\n{change.Cause}";
+        {
+            string formatted = RiskSummary.FormatChange(change);
+            _cause = string.IsNullOrEmpty(_cause) ? formatted : $"{_cause}\n{formatted}";
+        }
     }
 
     private void Render()
@@ -183,14 +201,16 @@ public partial class FirstTable : PanelContainer
             { CurrentRound: null } => $"Початок зміни · {tableName}",
             _ => $"Стіл: {tableName}"
         };
+        string luckText = _luck is null ? "" : $"    Удача круп'є {_luck.DealerLuck}/100 · Гості {_luck.ClientLuck}/100 (серія x{_luck.Multiplier})";
         _progress.Text = shift is null ? "Одна зміна за столами казино." :
-            $"Раунди {shift.CompletedRounds}/{shift.Settings.RoundLimit}    Прибуток {shift.Profit:0.###}/{shift.Settings.ProfitTarget:0.###}" +
-            $"\nГнів {_risk!.Boss}/{_risk.Maximum}    Підозра {_risk.Crowd}/{_risk.Maximum}" +
-            (_peekedBottom is null ? "" : $"    Нижня карта: {Rank(_peekedBottom.Rank)}{Suit(_peekedBottom.Suit)}");
-        _cards.Text = round is null ? "" : Describe(round);
-        _result.Text = shift is null || _lastResult is null ? _cause :
+            $"Раунди {shift.CompletedRounds}/{shift.Settings.RoundLimit}    Прибуток {shift.Profit:0.###}/{shift.Settings.ProfitTarget:0.###}    Гаманець {_ledger.Balance:0.##}" +
+            $"\n{RiskSummary.FromService(_risk!).Headline}{luckText}" +
+            (_peekedBottom is null ? "" : $"\nНижня карта: {Rank(_peekedBottom.Rank)}{Suit(_peekedBottom.Suit)}");
+        _cards.Text = round is null ? (shift is null ? "" : $"Брифінг зміни: ціль прибутку {shift.Settings.ProfitTarget:0.##}, раундів {shift.Settings.RoundLimit}.") : Describe(round);
+        string ledgerSummary = _report is null ? "" : $"\nЗароблено за зміну: +{_report.Earned:0.##} (баланс {_report.ClosingWallet:0.##})";
+        _result.Text = shift is null || _lastResult is null ? _cause + ledgerSummary :
             string.Join("\n", _lastResult.Payouts.Select(payout => $"Гість {payout.Seat + 1} отримав {payout.Returned:0.###}")) +
-            $"\nПрибуток раунду {_lastResult.CasinoProfit:0.###}\n{_cause}";
+            $"\nПрибуток раунду {_lastResult.CasinoProfit:0.###}{ledgerSummary}\n{_cause}";
 
         _advance.Text = shift is null ? "Нова зміна" : shift.Finished ? "До меню" : round?.Phase switch
         {

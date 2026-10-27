@@ -1,0 +1,7 @@
+{
+  "maximum": 100,
+  "watchingThreshold": 35,
+  "alertThreshold": 70,
+  "quietDelta": 8,
+  "visibleDelta": 24
+}

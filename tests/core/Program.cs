@@ -31,7 +31,8 @@ internal static class Program
             ("Dice roll, banking and loaded face", TableModesChecks.DiceRollAndBank),
             ("Card peek, bottom swap and reorder", CardTrickChecks.PeekSwapAndReorder),
             ("Dealer ledger reconciles salary, bonus, tips and expenses", LedgerChecks.ReconcilesSalaryBonusTipsAndExpenses),
-            ("Multi-shift progression and checkpoint round-trip", ShiftCheckpointChecks.MultiShiftProgressionAndCheckpointRoundTrip)
+            ("Multi-shift progression and checkpoint round-trip", ShiftCheckpointChecks.MultiShiftProgressionAndCheckpointRoundTrip),
+            ("Roulette sector weights and dice bounce preparation", InfluenceSessionChecks.RouletteWeightsAndDiceBounce)
         };
 
         int failed = 0;

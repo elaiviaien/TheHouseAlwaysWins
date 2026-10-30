@@ -7,6 +7,8 @@
     "failed-swap": { "Boss": 0, "Crowd": 12, "Cause": "Підміну карти помітили за столом." },
     "magnet-overheat": { "Boss": 0, "Crowd": 14, "Cause": "Перегрів магніту привернув увагу за колесом рулетки." },
     "dice-exposed": { "Boss": 0, "Crowd": 11, "Cause": "Неприродний кидок костей викликав підозру." },
+    "micro-challenge-fail": { "Boss": 0, "Crowd": 9, "Cause": "Невдалий рух у мінігрі привернув увагу гостя." },
+    "deck-check-missed": { "Boss": 6, "Crowd": 0, "Cause": "Некомплектна колода залишилася на столі." },
     "clean-shift-relief": { "Boss": -8, "Crowd": -6, "Cause": "Спокійна зміна знизила напругу боса й залу." }
   }
 }

@@ -1,0 +1,5 @@
+{
+  "baseWeight": 100,
+  "addedWeights": [50, 125, 250],
+  "maximumRadius": 2
+}

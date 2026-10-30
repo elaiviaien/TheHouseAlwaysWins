@@ -35,3 +35,17 @@ if (summary.Crowd != 37 || !summary.Headline.Contains("37/100")
     || formatted != "Підозра +12: Підміну карти помітили за столом.")
     throw new InvalidOperationException($"Unexpected risk summary or formatting: {formatted}");
 Console.WriteLine("PASS: shift risk summary and change formatting");
+
+var alertCalm = RiskAlertEvaluator.Evaluate(tableRisk);
+if (alertCalm.Overall != RiskAlertLevel.Calm)
+    throw new InvalidOperationException("Crowd 37/100 should still be Calm before 40% threshold.");
+tableRisk.Apply("magnet-overheat", "t4");
+var alertCaution = RiskAlertEvaluator.Evaluate(tableRisk);
+if (alertCaution.Overall != RiskAlertLevel.Caution)
+    throw new InvalidOperationException("Crowd 51/100 must trigger Caution alert.");
+tableRisk.Apply("magnet-overheat", "t5");
+tableRisk.Apply("magnet-overheat", "t6");
+var alertDanger = RiskAlertEvaluator.Evaluate(tableRisk);
+if (alertDanger.Overall != RiskAlertLevel.Danger || string.IsNullOrWhiteSpace(alertDanger.StatusText))
+    throw new InvalidOperationException("Crowd 79/100 must trigger Danger alert with Ukrainian status.");
+Console.WriteLine("PASS: risk alert threshold evaluation");

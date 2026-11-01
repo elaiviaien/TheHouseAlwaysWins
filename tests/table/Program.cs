@@ -55,3 +55,83 @@ var flickGame = new CoinFlick(flickConfig, new SeededRandom(7));
 if (flickGame.Coins.Count != 3 || !flickGame.Start() || flickGame.State != FlickState.Aiming)
     throw new InvalidOperationException("CoinFlick must initialize configured coins and transition to Aiming on Start.");
 Console.WriteLine("PASS: ported coin flick minigame initialization and validation");
+
+var sleightRules = new SleightRules(
+    ResultSeconds: 1.15, BoldWindowMultiplier: 0.72, BoldRewardMultiplier: 2,
+    MaximumDifficulty: 2, DifficultyWindowPenalty: 0.1, TimingHits: 2, SweepSeconds: 1.5,
+    TrackSwaps: 3, SwapSeconds: 0.48, WarningSeconds: 0.3, ExposureLimit: 0.32,
+    PressureRise: 0.58, PressureFall: 0.3, HeatRise: 0.78, HeatFall: 0.95, SettleSeconds: 0.48,
+    FocusSpeed: 0.65, FocusRadius: 0.13, FocusTargetSpeed: 1.25, TraceRadius: 0.105,
+    TraceDwell: 0.16, RhythmLead: 1.1, RhythmSpacing: 1.05, RhythmJitter: 0.15,
+    PerfectThreshold: 0.82, Denominations: new[] { 5, 10, 20, 25 }, TraceNodes: 6,
+    TraceAspect: 3.806451612903226, TraceSeconds: 14);
+var microConfig = new MicroChallengeConfig(6, 1.1, 0.24, 1.8, 1.5, 0.9, 4, sleightRules);
+microConfig.Validate();
+
+// 1. Ритм руху (Hold під відведеним поглядом)
+var holdChallenge = new MicroChallenge(MicroInput.Hold, microConfig, new SeededRandom(11));
+for (int i = 0; i < 600 && !holdChallenge.Finished; i++)
+{
+    holdChallenge.Holding = holdChallenge.SafeGaze && !holdChallenge.GazeWarning;
+    holdChallenge.Tick(0.01, paused: false);
+}
+if (!holdChallenge.Finished || !holdChallenge.Success)
+    throw new InvalidOperationException("Hold micro-challenge must succeed when holding only during safe gaze.");
+
+// 2. Стеження за картою (Track)
+var trackChallenge = new MicroChallenge(MicroInput.Track, microConfig, new SeededRandom(12));
+trackChallenge.Tick(3.2, paused: false);
+if (!trackChallenge.TrackReady)
+    throw new InvalidOperationException("Track challenge should finish shuffling before 3.2s.");
+trackChallenge.Submit(trackChallenge.TrackedSlot);
+if (!trackChallenge.Finished || !trackChallenge.Success)
+    throw new InvalidOperationException("Track micro-challenge must succeed when selecting the tracked ten.");
+
+// 3. Змінена ставка (Search)
+var searchChallenge = new MicroChallenge(MicroInput.Search, microConfig, new SeededRandom(13));
+searchChallenge.Tick(1.2, paused: false);
+int changed = searchChallenge.ChangedStack;
+int origAmount = searchChallenge.OriginalAmounts[changed];
+int denomIndex = searchChallenge.Denominations.ToList().IndexOf(origAmount);
+searchChallenge.Submit(changed);
+searchChallenge.Submit(denomIndex);
+if (!searchChallenge.Finished || !searchChallenge.Success)
+    throw new InvalidOperationException("Search micro-challenge must succeed when naming changed stack and original stake.");
+
+// 4. Пам'ять карт (Memory)
+var memoryChallenge = new MicroChallenge(MicroInput.Memory, microConfig, new SeededRandom(14));
+memoryChallenge.Tick(1.2, paused: false);
+foreach (int symbol in memoryChallenge.Sequence)
+    memoryChallenge.Submit(symbol);
+if (!memoryChallenge.Finished || !memoryChallenge.Success)
+    throw new InvalidOperationException("Memory micro-challenge must succeed when reproducing the exact sequence.");
+
+// 5. Точний слід (Trace)
+var traceChallenge = new MicroChallenge(MicroInput.Trace, microConfig, new SeededRandom(15));
+if (!traceChallenge.TryGrabTrace(traceChallenge.TracePoints[0]))
+    throw new InvalidOperationException("Trace must grab at starting node.");
+for (int node = 1; node < traceChallenge.TracePoints.Count && !traceChallenge.Finished; node++)
+{
+    SleightPoint target = traceChallenge.TracePoints[node];
+    SleightPoint prev = traceChallenge.TracePoints[node - 1];
+    for (int s = 1; s <= 10; s++)
+    {
+        double f = s / 10.0;
+        traceChallenge.SetPointer(prev.X + (target.X - prev.X) * f, prev.Y + (target.Y - prev.Y) * f);
+        traceChallenge.Tick(0.01, paused: false);
+    }
+    traceChallenge.Tick(0.20, paused: false);
+}
+if (!traceChallenge.Finished || !traceChallenge.Success)
+    throw new InvalidOperationException("Trace micro-challenge must succeed when guided through all trace nodes.");
+
+// 6. Перевірка колоди (DeckSpreadCheck)
+var deckConfig = new DeckSpreadConfig(PreviewSeconds: 1.4, ExtendedBonus: 1.0, Options: 4);
+var deckCheck = new DeckSpreadCheck(deckConfig, new SeededRandom(21), extended: true);
+deckCheck.Tick(2.5);
+if (deckCheck.State != DeckSpreadState.Choose || deckCheck.Spread.Count != 12)
+    throw new InvalidOperationException("DeckSpreadCheck must transition to Choose after extended preview.");
+int missingOption = deckCheck.Options.ToList().IndexOf(deckCheck.Missing);
+if (!deckCheck.Choose(missingOption) || deckCheck.State != DeckSpreadState.Correct)
+    throw new InvalidOperationException("Choosing the missing rank must complete DeckSpreadCheck as Correct.");
+Console.WriteLine("PASS: all six micro-challenges and deck spread check");

@@ -28,5 +28,18 @@ internal static class ShiftCheckpointChecks
 
         string json = ShiftCheckpointStore.Serialize(checkpoint);
         Check.Equal(checkpoint, ShiftCheckpointStore.Deserialize(json));
+        Check.Throws<System.Text.Json.JsonException>(() => ShiftCheckpointStore.Deserialize("{}"));
+        var individual = checkpoint with { GuestLuck = new[] { 38, 50 }, LuckGameUsed = false, TrickStreak = 2 };
+        var restored = ShiftCheckpointStore.Deserialize(ShiftCheckpointStore.Serialize(individual));
+        Check.True(restored.GuestLuck!.SequenceEqual(individual.GuestLuck));
+        Check.True(restored.LuckGameUsed == false);
+        var config = new LuckConfig(50, 50, 0, 100, 0, 0, 8, 6, 10, 12, 2, 3);
+        var luck = new LuckState(config, trickStreak: restored.TrickStreak);
+        Check.Equal(2, luck.Streak);
+        Check.Equal(2m, luck.Multiplier);
+        Check.Throws<ArgumentOutOfRangeException>(() =>
+            ShiftCheckpointStore.Serialize(checkpoint with { TrickStreak = 4 }));
+        Check.Throws<ArgumentOutOfRangeException>(() =>
+            ShiftCheckpointStore.Serialize(checkpoint with { GuestLuck = new[] { -1, 50 } }));
     }
 }

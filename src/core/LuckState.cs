@@ -54,12 +54,14 @@ public sealed class LuckState
     private int _streak;
     private string _lastReason = "";
 
-    public LuckState(LuckConfig config, int equippedToolsCount = 0, int guestCount = 1)
+    public LuckState(LuckConfig config, int equippedToolsCount = 0, int guestCount = 1, int trickStreak = 0)
     {
         ArgumentNullException.ThrowIfNull(config);
         config.Validate();
         if (equippedToolsCount < 0) throw new ArgumentOutOfRangeException(nameof(equippedToolsCount));
         if (guestCount < 1) throw new ArgumentOutOfRangeException(nameof(guestCount));
+        ArgumentOutOfRangeException.ThrowIfNegative(trickStreak);
+        _streak = trickStreak;
         _config = config;
         _dealerLuck = Clamp(config.DefaultDealerLuck + equippedToolsCount * config.ToolDealerLuckBonus);
         int guestStart = Clamp(config.DefaultClientLuck - equippedToolsCount * config.ToolClientLuckDrain);

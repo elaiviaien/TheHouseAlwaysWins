@@ -44,13 +44,15 @@ public partial class ShiftOverview : PanelContainer
         content.AddChild(_metrics);
     }
 
-    public void ShowBriefing(string name, decimal target, int rounds, string table)
+    public void ShowBriefing(string name, decimal target, int rounds, string table, bool training)
     {
         _shift.Text = $"Зміна «{name}»";
         _status.Text = $"Ціль прибутку {target:0.##}";
         _status.AddThemeColorOverride("font_color", NoirTheme.Gold);
         _statusIcon.Hide();
         _detail.Text = $"Раундів {rounds}  ·  Перший стіл: {table}";
+        if (training)
+            _detail.Text += "\nПідказки з’являтимуться під час гри за столом.";
         _detail.Show();
         _metrics.Hide();
     }

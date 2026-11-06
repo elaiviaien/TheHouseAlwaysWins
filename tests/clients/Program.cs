@@ -68,3 +68,14 @@ attention.RegisterTrick("t-4", visible: true);
 if (attention.Signal != ClientAttentionSignal.Suspicious || attention.CoolDown(20) != 20 || attention.Suspicion != 60)
     throw new InvalidOperationException("Attention threshold and cooldown failed.");
 Console.WriteLine("PASS: regular guest attention meter and escalation thresholds");
+
+var balanceSettings = new ShiftBalanceSettings(RoundDealerDecay: 8, RoundClientRecovery: 8, EquilibriumLuck: 50, ShiftLuckCarryoverPercent: 50);
+var balancedLuck = new LuckState(luckConfig);
+balancedLuck.ApplyModifier(dealerDelta: 30, clientDelta: -20, reason: "Тестовий зсув удачі.");
+var afterRound = ShiftBalanceRules.ApplyRoundEquilibrium(balancedLuck, balanceSettings);
+if (afterRound.DealerLuck != 72 || afterRound.ClientLuck != 38)
+    throw new InvalidOperationException("Round equilibrium must pull dealer and client luck toward 50 by configured steps.");
+var afterShift = ShiftBalanceRules.ApplyShiftTransition(balancedLuck, balanceSettings);
+if (afterShift.DealerLuck != 61 || afterShift.ClientLuck != 44)
+    throw new InvalidOperationException("Shift transition must preserve configured carryover percentage.");
+Console.WriteLine("PASS: multi-shift luck equilibrium and shift transition");

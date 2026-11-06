@@ -15,6 +15,7 @@ public partial class MicroChallengeOverlay : PanelContainer
     private readonly bool _inShift;
     private readonly bool _assisted;
     private readonly bool _easyBounce;
+    private readonly string _backText;
     private bool _started;
     private Button _readyButton = null!;
     private HBoxContainer? _gazeLights;
@@ -59,7 +60,7 @@ public partial class MicroChallengeOverlay : PanelContainer
 
     public MicroChallengeOverlay(MicroInput input, string title, int seed = 53, bool inShift = false,
         string successAction = "До столу", Func<bool, string>? recordFailure = null,
-        bool assisted = false, bool easyBounce = false)
+        bool assisted = false, bool easyBounce = false, string backText = "До каталогу")
     {
         _input = input;
         _title = title;
@@ -68,6 +69,7 @@ public partial class MicroChallengeOverlay : PanelContainer
         _recordFailure = recordFailure;
         _assisted = assisted;
         _easyBounce = easyBounce;
+        _backText = backText;
         _seed = seed;
     }
 
@@ -182,7 +184,7 @@ public partial class MicroChallengeOverlay : PanelContainer
         retry.Pressed += () => { _seed += 13; StartChallenge(); };
         _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(140, 42) });
         _pauseButton.Pressed += TogglePause;
-        _back = NoirTheme.StyleSecondary(new Button { Text = _inShift ? "Відмовитися" : "До каталогу", CustomMinimumSize = new Vector2(140, 42) });
+        _back = NoirTheme.StyleSecondary(new Button { Text = _inShift ? "Відмовитися" : _backText, CustomMinimumSize = new Vector2(140, 42) });
         _back.Pressed += () => Closed?.Invoke();
         if (!_inShift)
             nav.AddChild(retry);
@@ -507,7 +509,7 @@ public partial class MicroChallengeOverlay : PanelContainer
             MicroInput.Search => SearchPrompt(),
             MicroInput.Trace when _challenge.Finished => _challenge.Success ? "Слід пройдено" : "Слід перервано",
             MicroInput.Trace => "Ведіть фішку по лінії. Затримуйтеся на позначених точках.",
-            MicroInput.Timing when _challenge.Finished => _challenge.Success ? "Магніт готовий" : "Магніт лишився вимкненим",
+            MicroInput.Timing when _challenge.Finished => _challenge.Success ? "Імпульси точні" : "Імпульси не вдалися",
             MicroInput.Timing => $"{(Math.Abs(_challenge.Position - _challenge.Target) <= _challenge.Window / 2 ? "Подайте імпульс зараз" : "Дочекайтеся мітки в золотому секторі")} · {_challenge.Step}/{_challenge.RequiredHits}",
             _ => ""
         };

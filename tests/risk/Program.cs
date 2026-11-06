@@ -49,3 +49,21 @@ var alertDanger = RiskAlertEvaluator.Evaluate(tableRisk);
 if (alertDanger.Overall != RiskAlertLevel.Danger || string.IsNullOrWhiteSpace(alertDanger.StatusText))
     throw new InvalidOperationException("Crowd 79/100 must trigger Danger alert with Ukrainian status.");
 Console.WriteLine("PASS: risk alert threshold evaluation");
+
+var recoveryRisk = new RiskService(new RiskSettings(100, new()
+{
+    ["failed-swap"] = new RiskEvent(0, 12, "Підміну карти помітили за столом."),
+    ["clean-round-calm"] = new RiskEvent(0, -4, "Серія чистих раундів заспокоїла гостей."),
+    ["clean-shift-relief"] = new RiskEvent(-8, -6, "Спокійна зміна знизила напругу боса й залу.")
+}));
+recoveryRisk.Apply("failed-swap", "swap-1");
+var tracker = new RiskRecoveryTracker(new RiskRecoveryConfig(2, "clean-round-calm", "clean-shift-relief"));
+if (tracker.RecordRound(recoveryRisk, 1, trickExposed: false) is not null)
+    throw new InvalidOperationException("First clean round should not trigger relief yet.");
+var calmChange = tracker.RecordRound(recoveryRisk, 2, trickExposed: false);
+if (calmChange?.CrowdDelta != -4 || recoveryRisk.Crowd != 8)
+    throw new InvalidOperationException("Second clean round must reduce crowd suspicion by 4.");
+var shiftRelief = tracker.RecordCleanShift(recoveryRisk, shiftIndex: 0, metTarget: true);
+if (shiftRelief?.CrowdDelta != -6 || recoveryRisk.Crowd != 2)
+    throw new InvalidOperationException("Clean shift relief must reduce crowd suspicion by 6.");
+Console.WriteLine("PASS: clean-round risk recovery and shift relief");

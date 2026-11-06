@@ -1,0 +1,8 @@
+{
+  "baseTips": 1,
+  "maximumTipsPerShift": 12,
+  "maximumTipsPerRound": 3,
+  "maximumRewardedOperationsPerRound": 1,
+  "maximumStreak": 4,
+  "minimumQuality": 50
+}

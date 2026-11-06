@@ -1,0 +1,6 @@
+{
+  "roundDealerDecay": 8,
+  "roundClientRecovery": 8,
+  "equilibriumLuck": 50,
+  "shiftLuckCarryoverPercent": 50
+}

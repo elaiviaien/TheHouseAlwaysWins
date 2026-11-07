@@ -6,36 +6,21 @@ namespace House.Screens;
 public partial class TutorialScreen : PanelContainer
 {
     private const string TutorialArt = "res://assets/art/tutorial/";
-    private readonly (string Title, string Body, string Image)[] _steps;
+    private readonly TutorialHint[] _steps;
     private int _step;
     private Label _title = null!;
     private Label _body = null!;
     private TextureRect _image = null!;
     private Button _prev = null!;
     private Button _next = null!;
+    private ScrollContainer _scroll = null!;
 
-    public event Action? StartShiftRequested;
     public event Action? Closed;
 
     public TutorialScreen(TutorialConfig config)
     {
         config.Validate();
-        var list = new List<(string, string, string)>();
-        foreach (TutorialHint hint in config.Hints)
-            list.Add((hint.Title, hint.Body, "round.png"));
-        list.Add(("Крок 1 · Раунд і картковий план",
-            "Гості ставлять і добирають карти самі. Трюк відкриває вправу. Для підміни тримайте кнопку на зелену фішку й відпускайте на жовту. Після успіху підтвердьте дію.",
-            "swap.png"));
-        list.Add(("Крок 2 · Рулетка та імпульс магніту",
-            "Оберіть сектор і пройдіть вправу «Підготувати магніт». Потім коротко утримуйте магніт у золотій дузі. Стежте за нагрівом: перегрів підвищує підозру.",
-            "wheel.png"));
-        list.Add(("Крок 3 · Кості та підготовка відскоку",
-            "Гості ставлять на суму («Прохід») або на однакові грані («Дубль»). Виберіть бортик, проведіть фішку через три точки, а потім відпустіть кнопку, коли біла риска буде в зеленій зоні.",
-            "bounce.png"));
-        list.Add(("Крок 4 · Удача, ризик і підсумок зміни",
-            "Для трюку потрібна перемога у вправі. Невдала спроба знижує удачу круп'є та підвищує підозру гостей. Між раундами можна окремо зіграти в автомат чи підкинути монетку.",
-            "shift.png"));
-        _steps = list.ToArray();
+        _steps = config.Hints;
     }
 
     public override void _Ready()
@@ -46,45 +31,39 @@ public partial class TutorialScreen : PanelContainer
         AddChild(root);
 
         _title = NoirTheme.Heading("", 26);
-        _body = NoirTheme.Body("", 17);
+        root.AddChild(_title);
+        _scroll = new ScrollContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        root.AddChild(_scroll);
+        var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        content.AddThemeConstantOverride("separation", 18);
+        _scroll.AddChild(content);
         _image = new TextureRect
         {
-            CustomMinimumSize = new Vector2(0, 260),
-            SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 310),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore
         };
-
-        root.AddChild(_title);
-        root.AddChild(_image);
-        root.AddChild(_body);
+        content.AddChild(_image);
+        _body = NoirTheme.Body("", 20);
+        content.AddChild(_body);
 
         var nav = new HBoxContainer();
         nav.AddThemeConstantOverride("separation", 12);
-        _prev = NoirTheme.StyleSecondary(new Button { Text = "Назад", CustomMinimumSize = new Vector2(120, 46) });
-        _next = NoirTheme.StylePrimary(new Button { Text = "Далі", CustomMinimumSize = new Vector2(180, 46) }, 17);
-        var skip = NoirTheme.StyleAccent(new Button { Text = "Почати зміну одразу", CustomMinimumSize = new Vector2(200, 46) });
-        var menu = NoirTheme.StyleSecondary(new Button { Text = "До меню", CustomMinimumSize = new Vector2(120, 46) });
+        _prev = NoirTheme.StyleSecondary(new Button { Text = "Назад", CustomMinimumSize = new Vector2(110, 46) });
+        _next = NoirTheme.StylePrimary(new Button { Text = "Далі", CustomMinimumSize = new Vector2(160, 46) }, 17);
+        var menu = NoirTheme.StyleSecondary(new Button { Text = "До посібника" });
 
-        _prev.Pressed += () => { _step = Math.Max(0, _step - 1); Render(); };
-        _next.Pressed += () =>
-        {
-            if (_step < _steps.Length - 1)
-            {
-                _step++;
-                Render();
-            }
-            else
-            {
-                StartShiftRequested?.Invoke();
-            }
-        };
-        skip.Pressed += () => StartShiftRequested?.Invoke();
+        _prev.Pressed += () => { _step--; Render(); };
+        _next.Pressed += () => { _step++; Render(); };
         menu.Pressed += () => Closed?.Invoke();
 
         nav.AddChild(_prev);
         nav.AddChild(_next);
-        nav.AddChild(skip);
         nav.AddChild(menu);
         root.AddChild(nav);
 
@@ -94,11 +73,12 @@ public partial class TutorialScreen : PanelContainer
 
     private void Render()
     {
-        var (title, body, imagePath) = _steps[_step];
-        _title.Text = $"Навчання ({_step + 1}/{_steps.Length}) · {title}";
-        _body.Text = body;
-        _image.Texture = NoirTheme.LoadTexture(TutorialArt + imagePath);
+        TutorialHint step = _steps[_step];
+        _title.Text = $"Докладні правила ({_step + 1}/{_steps.Length}) · {step.Title}";
+        _body.Text = step.Body;
+        _image.Texture = NoirTheme.LoadTexture(TutorialArt + step.Image);
+        _scroll.ScrollVertical = 0;
         _prev.Disabled = _step == 0;
-        _next.Text = _step == _steps.Length - 1 ? "Почати 1-шу зміну" : "Далі";
+        _next.Disabled = _step == _steps.Length - 1;
     }
 }

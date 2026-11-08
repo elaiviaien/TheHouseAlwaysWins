@@ -1,4 +1,6 @@
+using System.Text.Json;
 using House.Core;
+using House.Screens.Logic;
 using House.Table.Logic;
 
 var timing = new TimingConfig(0.6, 1.0, 2.0, 0.4, 0.62, 0.045, 0.06, 0.12, 0.7, 0.08);
@@ -135,3 +137,46 @@ int missingOption = deckCheck.Options.ToList().IndexOf(deckCheck.Missing);
 if (!deckCheck.Choose(missingOption) || deckCheck.State != DeckSpreadState.Correct)
     throw new InvalidOperationException("Choosing the missing rank must complete DeckSpreadCheck as Correct.");
 Console.WriteLine("PASS: all six micro-challenges and deck spread check");
+
+var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+string settingsPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "screens", "config", "settings.json"));
+var settingsConfig = JsonSerializer.Deserialize<SettingsConfig>(File.ReadAllText(settingsPath), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load settings.json.");
+settingsConfig.Validate();
+PlayerSettings defaults = settingsConfig.FreshDefaults();
+PlayerSettings rebound = defaults.Bind(settingsConfig, GameAction.Peek, "Q") with { ExtendedTiming = true, Fullscreen = true };
+string tempSettings = Path.Combine(Path.GetTempPath(), $"house-settings-{Guid.NewGuid():N}.json");
+try
+{
+    var store = new SettingsStore(tempSettings);
+    store.Write(rebound, settingsConfig);
+    PlayerSettings loaded = store.Load(settingsConfig) ?? throw new InvalidOperationException("Settings failed to load.");
+    if (!loaded.ExtendedTiming || !loaded.Fullscreen || loaded.Keys[GameAction.Peek] != "Q")
+        throw new InvalidOperationException("SettingsStore round-trip lost fields or keybindings.");
+    string formatted = KeyLabels.Format("Натисніть P для підглядання", loaded, settingsConfig);
+    if (!formatted.Contains('Q'))
+        throw new InvalidOperationException("KeyLabels.Format must substitute rebound key.");
+    var localKeys = new LocalKeyBindings(settingsConfig, loaded, new[] { "Q", "H" }, Array.Empty<string>());
+    if (localKeys.Physical("H") != "H")
+        throw new InvalidOperationException("LocalKeyBindings must preserve non-conflicting local key.");
+}
+finally
+{
+    if (File.Exists(tempSettings)) File.Delete(tempSettings);
+}
+Console.WriteLine("PASS: player settings, atomic store and key bindings");
+
+string audioPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "screens", "config", "audio.json"));
+var audioConfig = JsonSerializer.Deserialize<AudioConfig>(File.ReadAllText(audioPath), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load audio.json.");
+audioConfig.Validate();
+var dynamics = new AudioDynamics(audioConfig.Dynamics!, audioConfig.FadeSeconds);
+dynamics.SetMix(0.6, pressure: true);
+dynamics.SignalDanger();
+dynamics.Tick(0.4, paused: false);
+if (dynamics.CanCelebrate || dynamics.Duck >= 1.0 || dynamics.Mix <= 0)
+    throw new InvalidOperationException("AudioDynamics must duck music and block celebration during danger.");
+dynamics.Tick(1.2, paused: false);
+if (!dynamics.CanCelebrate || dynamics.Duck < 0.99)
+    throw new InvalidOperationException("AudioDynamics must recover music gain after danger hold expires.");
+Console.WriteLine("PASS: audio config validation and danger ducking dynamics");

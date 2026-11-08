@@ -1,0 +1,24 @@
+{
+  "music": "res://assets/audio/reference/noir-score.wav",
+  "tracks": {
+    "tension": "res://assets/audio/reference/noir-tension.wav"
+  },
+  "duck": 0.3,
+  "fadeSeconds": 0.8,
+  "effects": {
+    "card": "res://assets/audio/reference/card.wav",
+    "chips": "res://assets/audio/reference/chips.wav",
+    "warning": "res://assets/audio/reference/warning.wav",
+    "loss": "res://assets/audio/reference/loss.wav",
+    "page": "res://assets/audio/reference/page.wav",
+    "whoosh": "res://assets/audio/reference/whoosh.wav",
+    "success": "res://assets/audio/reference/success.wav",
+    "payout": "res://assets/audio/reference/payout.wav",
+    "deck": "res://assets/audio/reference/deck.wav"
+  },
+  "dynamics": {
+    "dangerHoldSeconds": 0.65,
+    "dangerMusicGain": 0.35,
+    "celebrationGain": 0.5
+  }
+}

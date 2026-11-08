@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\table\logic\House.Table.Logic.csproj" />
+    <ProjectReference Include="..\..\src\screens\logic\House.Screens.Logic.csproj" />
   </ItemGroup>
 </Project>

@@ -7,7 +7,6 @@ public partial class MainMenuScreen : PanelContainer
     public event Action? StartShiftRequested;
     public event Action? ContinueShiftRequested;
     public event Action? TutorialRequested;
-    public event Action? GuideRequested;
     public event Action? MinigamesRequested;
     public event Action? SettingsRequested;
     public event Action? QuitRequested;
@@ -56,10 +55,9 @@ public partial class MainMenuScreen : PanelContainer
         Button? continueButton = _hasCheckpoint
             ? AddAction(box, "Продовжити зміну", () => ContinueShiftRequested?.Invoke(), primary: true)
             : null;
-        Button startButton = AddAction(box, "Нова гра", OnNewGamePressed, primary: !_hasCheckpoint);
+        Button startButton = AddAction(box, "Нова зміна", OnNewGamePressed, primary: !_hasCheckpoint);
 
-        AddAction(box, "Навчання", () => TutorialRequested?.Invoke());
-        AddAction(box, "Як грати", () => GuideRequested?.Invoke());
+        AddAction(box, "Навчання", () => TutorialRequested?.Invoke()).TooltipText = "Окрема зміна з підказками за столом.";
         AddAction(box, "Мініігри", () => MinigamesRequested?.Invoke());
         AddAction(box, "Налаштування", () => SettingsRequested?.Invoke());
         AddAction(box, "Вихід", () => QuitRequested?.Invoke());

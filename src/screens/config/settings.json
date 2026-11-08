@@ -1,0 +1,49 @@
+{
+  "defaults": {
+    "version": 1,
+    "musicVolume": 0.25,
+    "effectsVolume": 0.65,
+    "muted": false,
+    "extendedTiming": false,
+    "fullscreen": false,
+    "keys": {
+      "Advance": "Space",
+      "Pause": "Escape",
+      "Peek": "P",
+      "Swap": "S",
+      "Left": "Left",
+      "Right": "Right",
+      "Stack1": "Key1",
+      "Stack2": "Key2",
+      "Stack3": "Key3",
+      "Restart": "R",
+      "Menu": "M",
+      "Confirm": "Enter",
+      "Continue": "L",
+      "Settings": "F10"
+    }
+  },
+  "allowedKeys": [
+    "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+    "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+    "Key0", "Key1", "Key2", "Key3", "Key4", "Key5", "Key6", "Key7", "Key8", "Key9",
+    "Space", "Enter", "Escape", "Tab", "Backspace", "Left", "Right", "Up", "Down",
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"
+  ],
+  "labels": {
+    "Advance": "Наступна дія раунду",
+    "Pause": "Пауза / повернення",
+    "Peek": "Утримувати для підглядання",
+    "Swap": "Підміна карти",
+    "Left": "Лівий варіант / напрям",
+    "Right": "Правий варіант / напрям",
+    "Stack1": "Перший стек / варіант",
+    "Stack2": "Другий стек / варіант",
+    "Stack3": "Третій стек / варіант",
+    "Restart": "Повторити зміну",
+    "Menu": "Меню",
+    "Confirm": "Підтвердити / далі",
+    "Continue": "Продовжити / пропустити",
+    "Settings": "Налаштування"
+  }
+}

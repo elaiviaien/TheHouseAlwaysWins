@@ -10,10 +10,13 @@ internal enum TableIcon
 
 internal static class TableIcons
 {
+    // The atlas stores one square per TableIcon in enum order.
+    private const int Cell = 32;
+
     public static Texture2D Texture(TableIcon icon) => new AtlasTexture
     {
         Atlas = GD.Load<Texture2D>("res://assets/art/reference/table-icons.svg"),
-        Region = new Rect2((int)icon * 32, 0, 32, 32),
+        Region = new Rect2((int)icon * Cell, 0, Cell, Cell),
         FilterClip = true
     };
 

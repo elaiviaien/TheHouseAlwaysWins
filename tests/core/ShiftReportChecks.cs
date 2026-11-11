@@ -1,0 +1,42 @@
+using House.Core;
+
+namespace House.Core.Checks;
+
+internal static class ShiftReportChecks
+{
+    public static void ThreeShiftSummaryAndCheckpoint()
+    {
+        var progression = new ShiftProgressionConfig(new[]
+        {
+            new ShiftSettings(5, 15m, 2),
+            new ShiftSettings(6, 25m, 2),
+            new ShiftSettings(7, 40m, 3)
+        });
+        var economy = new EconomySettings(BaseSalary: 20m, ProfitBonusRate: 0.10m, MaximumTipsPerShift: 12m);
+        var ledger = new DealerLedger();
+        var luck = new LuckState(new LuckConfig(50, 50, 0, 100, 0, 0, 8, 6, 10, 12, 2, 3));
+        var tracker = new DealerProgressTracker(progression);
+
+        var s1 = tracker.CompleteCurrentShift(5, 20m, ledger, economy);
+        Check.True(s1.MetTarget && s1.DealerEarned == 22m);
+
+        var checkpoint = tracker.CreateCheckpoint(seed: 19, ledger.Balance, luck, bossAnger: 5, crowdSuspicion: 12);
+        string serialized = ShiftCheckpointStore.Serialize(checkpoint);
+        ShiftCheckpoint restored = ShiftCheckpointStore.Deserialize(serialized);
+        Check.Equal(1, restored.ShiftIndex);
+        Check.Equal(ledger.Balance, restored.DealerBalance);
+
+        var s2 = tracker.CompleteCurrentShift(6, 18m, ledger, economy);
+        Check.True(!s2.MetTarget && s2.DealerEarned == 20m);
+
+        var s3 = tracker.CompleteCurrentShift(7, 50m, ledger, economy);
+        Check.True(s3.MetTarget && s3.DealerEarned == 25m);
+
+        ThreeShiftSummary summary = tracker.BuildSummary();
+        Check.True(summary.CampaignComplete);
+        Check.Equal(3, summary.CompletedShifts);
+        Check.Equal(2, summary.PassedShifts);
+        Check.Equal(88m, summary.TotalCasinoProfit);
+        Check.Equal(67m, summary.TotalDealerEarned);
+    }
+}

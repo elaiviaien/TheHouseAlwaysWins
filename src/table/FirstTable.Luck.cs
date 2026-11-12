@@ -40,7 +40,7 @@ public partial class FirstTable
     private void BuildLuckHelp()
     {
         _luckHelpDialog = CreateHelpDialog("Як працює удача");
-        _luckHelpButton = AddTrickButton("Про удачу", OpenLuckHelp);
+        _luckHelpButton = BindTrickButton("%LuckHelp", OpenLuckHelp);
     }
 
     private void OpenLuckHelp()

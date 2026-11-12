@@ -1,11 +1,513 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://rcc5unlyitmm"]
 
-[ext_resource type="Script" path="res://src/table/FirstTable.cs" id="1"]
+[ext_resource type="Texture2D" uid="uid://phjeem663x5m" path="res://assets/art/reference/table-noir-v1.png" id="backdrop"]
+[ext_resource type="Script" uid="uid://cdf6wsspuajp0" path="res://src/table/ChipStackActor.cs" id="ChipStackActor"]
+[ext_resource type="Script" uid="uid://bt542dw4b67yp" path="res://src/table/DealerHandActor.cs" id="DealerHandActor"]
+[ext_resource type="Script" uid="uid://cmhp3t6dabm2i" path="res://src/table/DiceTableActor.cs" id="DiceTableActor"]
+[ext_resource type="Script" uid="uid://dh0wgmrl8lksl" path="res://src/table/GuestPortraitActor.cs" id="GuestPortraitActor"]
+[ext_resource type="Texture2D" uid="uid://diisb0unhesun" path="res://assets/art/reference/clients-noir-v1.png" id="portraits"]
+[ext_resource type="Script" uid="uid://bjakg2lt7sb2y" path="res://src/table/RiskGauge.cs" id="RiskGauge"]
+[ext_resource type="Script" uid="uid://ceiy2b2f5tped" path="res://src/table/FirstTable.cs" id="root"]
+[ext_resource type="Script" uid="uid://ciock6evpte0w" path="res://src/table/RouletteWheelView.cs" id="RouletteWheelView"]
+[ext_resource type="Script" uid="uid://baey4u1vt2c4w" path="res://src/table/ShiftOverview.cs" id="ShiftOverview"]
+[ext_resource type="Script" uid="uid://g3w7qkip3n22" path="res://src/table/TableHud.cs" id="TableHud"]
 
-[node name="FirstTable" type="PanelContainer"]
+[sub_resource type="StyleBoxEmpty" id="transparent"]
+
+[sub_resource type="AtlasTexture" id="portrait_1"]
+atlas = ExtResource("portraits")
+region = Rect2(0, 0, 724, 440)
+
+[sub_resource type="StyleBoxFlat" id="seat"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.0705882, 0.0627451, 0.1019608, 0.9098039)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.55, 0.44, 0.24, 0.75)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="AtlasTexture" id="portrait_2"]
+atlas = ExtResource("portraits")
+region = Rect2(724, 0, 724, 440)
+
+[sub_resource type="AtlasTexture" id="portrait_3"]
+atlas = ExtResource("portraits")
+region = Rect2(1448, 0, 724, 440)
+
+[sub_resource type="StyleBoxFlat" id="dealer"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.0705882, 0.0627451, 0.1019608, 0.8470588)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.55, 0.44, 0.24, 0.75)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="notice"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.0705882, 0.0627451, 0.1019608, 0.8784314)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.3333333, 0.2745098, 0.1607843, 0.6666667)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[node name="FirstTable" type="PanelContainer" unique_id=74508520]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1")
+theme_override_styles/panel = SubResource("transparent")
+script = ExtResource("root")
+
+[node name="Backdrop" type="TextureRect" parent="." unique_id=499610472]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("backdrop")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1761449996]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Stage" type="Control" parent="Center" unique_id=851940334]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1280, 800)
+clip_contents = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="TopShade" type="ColorRect" parent="Center/Stage" unique_id=1777388549]
+layout_mode = 0
+offset_right = 1280.0
+offset_bottom = 92.0
+mouse_filter = 2
+color = Color(0.0627451, 0.054902, 0.0901961, 0.9019608)
+
+[node name="BottomShade" type="ColorRect" parent="Center/Stage" unique_id=335136427]
+layout_mode = 0
+offset_top = 668.0
+offset_right = 1280.0
+offset_bottom = 800.0
+mouse_filter = 2
+color = Color(0.0627451, 0.054902, 0.0901961, 0.9490196)
+
+[node name="Divider" type="ColorRect" parent="Center/Stage" unique_id=1848591936]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 668.0
+offset_right = 1252.0
+offset_bottom = 670.0
+mouse_filter = 2
+color = Color(0.8509804, 0.6431373, 0.254902, 0.5333333)
+
+[node name="Portrait1" type="Node2D" parent="Center/Stage" unique_id=1357012466]
+unique_name_in_owner = true
+position = Vector2(240, 158)
+script = ExtResource("GuestPortraitActor")
+
+[node name="Head" type="Sprite2D" parent="Center/Stage/Portrait1" unique_id=1619734982]
+scale = Vector2(0.36, 0.36)
+texture = SubResource("portrait_1")
+
+[node name="Seat1" type="Panel" parent="Center/Stage" unique_id=897592161]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 85.0
+offset_top = 232.0
+offset_right = 395.0
+offset_bottom = 272.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("seat")
+
+[node name="Name" type="Label" parent="Center/Stage/Seat1" unique_id=117404087]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 2.0
+offset_right = 302.0
+offset_bottom = 38.0
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="Chips1" type="Node2D" parent="Center/Stage" unique_id=2075074299]
+unique_name_in_owner = true
+position = Vector2(362, 336)
+script = ExtResource("ChipStackActor")
+ChipColor = Color(0.6901961, 0.227451, 0.1803922, 1)
+
+[node name="Portrait2" type="Node2D" parent="Center/Stage" unique_id=1527758219]
+unique_name_in_owner = true
+position = Vector2(640, 158)
+script = ExtResource("GuestPortraitActor")
+
+[node name="Head" type="Sprite2D" parent="Center/Stage/Portrait2" unique_id=559026572]
+scale = Vector2(0.36, 0.36)
+texture = SubResource("portrait_2")
+
+[node name="Seat2" type="Panel" parent="Center/Stage" unique_id=750500400]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 485.0
+offset_top = 232.0
+offset_right = 795.0
+offset_bottom = 272.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("seat")
+
+[node name="Name" type="Label" parent="Center/Stage/Seat2" unique_id=1997356444]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 2.0
+offset_right = 302.0
+offset_bottom = 38.0
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="Chips2" type="Node2D" parent="Center/Stage" unique_id=595794752]
+unique_name_in_owner = true
+position = Vector2(762, 336)
+script = ExtResource("ChipStackActor")
+ChipColor = Color(0.1803922, 0.4196078, 0.6901961, 1)
+
+[node name="Portrait3" type="Node2D" parent="Center/Stage" unique_id=526990930]
+unique_name_in_owner = true
+position = Vector2(1040, 158)
+script = ExtResource("GuestPortraitActor")
+
+[node name="Head" type="Sprite2D" parent="Center/Stage/Portrait3" unique_id=400822845]
+scale = Vector2(0.36, 0.36)
+texture = SubResource("portrait_3")
+
+[node name="Seat3" type="Panel" parent="Center/Stage" unique_id=1412199627]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 885.0
+offset_top = 232.0
+offset_right = 1195.0
+offset_bottom = 272.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("seat")
+
+[node name="Name" type="Label" parent="Center/Stage/Seat3" unique_id=679810276]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 2.0
+offset_right = 302.0
+offset_bottom = 38.0
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="Chips3" type="Node2D" parent="Center/Stage" unique_id=1097627137]
+unique_name_in_owner = true
+position = Vector2(1162, 336)
+script = ExtResource("ChipStackActor")
+ChipColor = Color(0.1803922, 0.545098, 0.3411765, 1)
+
+[node name="Cards" type="Control" parent="Center/Stage" unique_id=912619092]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="DeckLabel" type="Label" parent="Center/Stage" unique_id=1464298308]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 133.0
+offset_top = 590.0
+offset_right = 215.0
+offset_bottom = 614.0
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "Колода"
+autowrap_mode = 3
+
+[node name="DealerBadge" type="Panel" parent="Center/Stage" unique_id=1316198109]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 460.0
+offset_top = 424.0
+offset_right = 820.0
+offset_bottom = 454.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("dealer")
+
+[node name="DealerTotal" type="Label" parent="Center/Stage/DealerBadge" unique_id=2144388148]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 8.0
+offset_right = 352.0
+offset_bottom = 30.0
+theme_override_colors/font_color = Color(0.93, 0.76, 0.42, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Roulette" type="Node2D" parent="Center/Stage" unique_id=2102074016]
+unique_name_in_owner = true
+visible = false
+position = Vector2(640, 454)
+scale = Vector2(0.96, 0.96)
+script = ExtResource("RouletteWheelView")
+
+[node name="Dice" type="Node2D" parent="Center/Stage" unique_id=1479652041]
+unique_name_in_owner = true
+visible = false
+position = Vector2(640, 452)
+script = ExtResource("DiceTableActor")
+
+[node name="ShiftOverview" type="PanelContainer" parent="Center/Stage" unique_id=2117204570]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(660, 0)
+layout_mode = 0
+offset_left = 310.0
+offset_top = 339.0
+offset_right = 970.0
+offset_bottom = 339.0
+script = ExtResource("ShiftOverview")
+
+[node name="DealerHands" type="Node2D" parent="Center/Stage" unique_id=1648685544]
+unique_name_in_owner = true
+script = ExtResource("DealerHandActor")
+
+[node name="Heading" type="Label" parent="Center/Stage" unique_id=35784257]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 24.0
+offset_top = 10.0
+offset_right = 764.0
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(0.93, 0.76, 0.42, 1)
+theme_override_font_sizes/font_size = 24
+text = "The House Always Wins"
+autowrap_mode = 3
+
+[node name="TableHud" type="HBoxContainer" parent="Center/Stage" unique_id=911761397]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 24.0
+offset_top = 43.0
+offset_right = 24.0
+offset_bottom = 43.0
+script = ExtResource("TableHud")
+
+[node name="BossRisk" type="Control" parent="Center/Stage" unique_id=964423687]
+unique_name_in_owner = true
+anchors_preset = 0
+offset_left = 754.0
+offset_top = 12.0
+offset_right = 984.0
+offset_bottom = 78.0
+mouse_filter = 2
+script = ExtResource("RiskGauge")
+Title = "Гнів боса"
+
+[node name="GuestRisk" type="Control" parent="Center/Stage" unique_id=1373476953]
+unique_name_in_owner = true
+anchors_preset = 0
+offset_left = 1010.0
+offset_top = 12.0
+offset_right = 1252.0
+offset_bottom = 78.0
+mouse_filter = 2
+script = ExtResource("RiskGauge")
+Title = "Підозра гостей"
+Crowd = true
+
+[node name="TableNotice" type="Panel" parent="Center/Stage" unique_id=1064968114]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 28.0
+offset_top = 622.0
+offset_right = 1252.0
+offset_bottom = 664.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("notice")
+
+[node name="Message" type="Label" parent="Center/Stage/TableNotice" unique_id=810754792]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 12.0
+offset_top = 2.0
+offset_right = 1212.0
+offset_bottom = 40.0
+theme_override_colors/font_color = Color(0.93, 0.76, 0.42, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Details" type="Button" parent="Center/Stage/TableNotice" unique_id=1411462796]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 1090.0
+offset_top = 2.0
+offset_right = 1212.0
+offset_bottom = 40.0
+text = "Деталі"
+
+[node name="Dock" type="VBoxContainer" parent="Center/Stage" unique_id=1341641342]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 28.0
+offset_top = 678.0
+offset_right = 1252.0
+offset_bottom = 790.0
+theme_override_constants/separation = 8
+
+[node name="Tricks" type="HBoxContainer" parent="Center/Stage/Dock" unique_id=289811707]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Reorder" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=453580586]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Перекласти нагору"
+
+[node name="RecommendedSector" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=1926438222]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+
+[node name="Magnet" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=4220148]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Підготувати магніт"
+
+[node name="LeftRim" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=330408977]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Лівий"
+
+[node name="FarRim" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=722548182]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Дальній"
+
+[node name="RightRim" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=908653234]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Правий"
+
+[node name="Bounce" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=1759058095]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Підготувати відскок"
+
+[node name="DiceRules" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=912182858]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Правила ставок"
+
+[node name="Slot" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=190622745]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Автомат удачі"
+
+[node name="Coin" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=785327787]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Монетка удачі"
+
+[node name="Exercise" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=776069188]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+
+[node name="LuckHelp" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=1522737145]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Про удачу"
+
+[node name="ExitTable" type="Button" parent="Center/Stage/Dock/Tricks" unique_id=666499486]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "До меню"
+
+[node name="Actions" type="HBoxContainer" parent="Center/Stage/Dock" unique_id=1918004095]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Advance" type="Button" parent="Center/Stage/Dock/Actions" unique_id=1707524866]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Почати зміну"
+
+[node name="Peek" type="Button" parent="Center/Stage/Dock/Actions" unique_id=474539871]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(138, 48)
+layout_mode = 2
+text = "Підглянути"
+
+[node name="Swap" type="Button" parent="Center/Stage/Dock/Actions" unique_id=98245083]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 48)
+layout_mode = 2
+text = "Підміна"
+
+[node name="Pause" type="Button" parent="Center/Stage/Dock/Actions" unique_id=1532745535]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(118, 48)
+layout_mode = 2
+text = "Пауза"

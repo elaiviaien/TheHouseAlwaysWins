@@ -1,0 +1,227 @@
+[gd_scene format=3 uid="uid://umuqhxsf6v52"]
+
+[ext_resource type="Texture2D" uid="uid://phjeem663x5m" path="res://assets/art/reference/table-noir-v1.png" id="backdrop"]
+[ext_resource type="Script" uid="uid://16mtfv4km1e1" path="res://src/table/MicroChallengeOverlay.cs" id="root"]
+
+[sub_resource type="StyleBoxEmpty" id="transparent"]
+
+[sub_resource type="StyleBoxFlat" id="card"]
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+bg_color = Color(0.09, 0.115, 0.11, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.93, 0.76, 0.42, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="bar_bg"]
+bg_color = Color(0.1098039, 0.09411765, 0.1333333, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.3529412, 0.2941176, 0.1960784, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="gold_fill"]
+bg_color = Color(0.93, 0.76, 0.42, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="stage"]
+content_margin_left = 20.0
+content_margin_top = 20.0
+content_margin_right = 20.0
+content_margin_bottom = 20.0
+bg_color = Color(0.0509804, 0.0862745, 0.0745098, 0.9098039)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.55, 0.44, 0.24, 0.75)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="green_fill"]
+bg_color = Color(0.3254902, 0.7803922, 0.6352941, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="MicroChallengeOverlay" type="PanelContainer" unique_id=1416790055]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("transparent")
+script = ExtResource("root")
+
+[node name="Backdrop" type="TextureRect" parent="." unique_id=869664885]
+modulate = Color(0.42, 0.42, 0.45, 1)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("backdrop")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Center" type="CenterContainer" parent="." unique_id=719856124]
+layout_mode = 2
+
+[node name="Exercise" type="PanelContainer" parent="Center" unique_id=1875966888]
+custom_minimum_size = Vector2(820, 480)
+layout_mode = 2
+theme_override_styles/panel = SubResource("card")
+
+[node name="Content" type="VBoxContainer" parent="Center/Exercise" unique_id=1790280340]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Exercise/Content" unique_id=1472323574]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.76, 0.42, 1)
+theme_override_font_sizes/font_size = 28
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="Center/Exercise/Content" unique_id=1427972812]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.78, 0.75, 1)
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Timer" type="ProgressBar" parent="Center/Exercise/Content" unique_id=345090954]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/background = SubResource("bar_bg")
+theme_override_styles/fill = SubResource("gold_fill")
+show_percentage = false
+
+[node name="Stage" type="PanelContainer" parent="Center/Exercise/Content" unique_id=1003163532]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("stage")
+
+[node name="StageBody" type="VBoxContainer" parent="Center/Exercise/Content/Stage" unique_id=32654703]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Board" type="Label" parent="Center/Exercise/Content/Stage/StageBody" unique_id=882900906]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.76, 0.42, 1)
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="HoldLabel" type="Label" parent="Center/Exercise/Content" unique_id=2024254998]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="HoldProgress" type="ProgressBar" parent="Center/Exercise/Content" unique_id=1816540885]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+theme_override_styles/background = SubResource("bar_bg")
+theme_override_styles/fill = SubResource("gold_fill")
+show_percentage = false
+
+[node name="MetricLabel" type="Label" parent="Center/Exercise/Content" unique_id=1117173241]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Metric" type="ProgressBar" parent="Center/Exercise/Content" unique_id=1746930808]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/background = SubResource("bar_bg")
+theme_override_styles/fill = SubResource("green_fill")
+show_percentage = false
+
+[node name="Answers" type="HBoxContainer" parent="Center/Exercise/Content" unique_id=658627768]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="MemoryActions" type="HBoxContainer" parent="Center/Exercise/Content" unique_id=399267791]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Erase" type="Button" parent="Center/Exercise/Content/MemoryActions" unique_id=1352680019]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Стерти цифру"
+
+[node name="Confirm" type="Button" parent="Center/Exercise/Content/MemoryActions" unique_id=1575296329]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Підтвердити код"
+
+[node name="Navigation" type="HBoxContainer" parent="Center/Exercise/Content" unique_id=1805241345]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Ready" type="Button" parent="Center/Exercise/Content/Navigation" unique_id=613149793]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 46)
+layout_mode = 2
+text = "Готовий"
+
+[node name="Retry" type="Button" parent="Center/Exercise/Content/Navigation" unique_id=559401921]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 42)
+layout_mode = 2
+text = "Ще раз"
+
+[node name="Pause" type="Button" parent="Center/Exercise/Content/Navigation" unique_id=1620667872]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+text = "Пауза"
+
+[node name="Back" type="Button" parent="Center/Exercise/Content/Navigation" unique_id=1794187408]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+text = "До каталогу"

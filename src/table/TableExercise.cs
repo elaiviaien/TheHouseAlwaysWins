@@ -50,9 +50,9 @@ internal sealed record TableExercise(string Id, string Title, MicroInput? Input 
         if (Input is MicroInput input)
         {
             string title = trick is null ? Title : $"{Title} · {trick.Title}";
-            var overlay = new MicroChallengeOverlay(input, title, seed, inShift: trick is not null,
+            var overlay = MicroChallengeOverlay.Create(input, title, seed, inShift: trick is not null,
                 successAction: trick?.SuccessAction ?? "До столу", recordFailure: trick?.RecordFailure,
-                assisted: assisted, easyBounce: trick?.EasyTrace ?? false, backText: backText);
+                assisted: assisted, easyBounce: input == MicroInput.Trace && trick?.EasyTrace == true, backText: backText);
             overlay.Closed += () => close(overlay.Result);
             overlay.SfxRequested += sound;
             game = overlay;

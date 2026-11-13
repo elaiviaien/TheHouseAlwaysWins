@@ -8,14 +8,15 @@ namespace House.Table;
 
 public partial class MicroChallengeOverlay : PanelContainer
 {
+    private static readonly PackedScene Scene = GD.Load<PackedScene>("res://src/table/MicroChallengeOverlay.tscn");
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    private readonly MicroInput _input;
-    private readonly string _title;
-    private readonly bool _inShift;
-    private readonly bool _assisted;
-    private readonly bool _easyBounce;
-    private readonly string _backText;
+    private MicroInput _input;
+    private string _title = "";
+    private bool _inShift;
+    private bool _assisted;
+    private bool _easyBounce;
+    private string _backText = "";
     private bool _started;
     private Button _readyButton = null!;
     private HBoxContainer? _gazeLights;
@@ -28,8 +29,8 @@ public partial class MicroChallengeOverlay : PanelContainer
         double WarningSeconds, double ExposureLimit, int BounceNodes, double BounceRadius,
         double BounceDwell, double BounceSeconds);
     internal MicroChallenge Challenge => _challenge;
-    private readonly string _successAction;
-    private readonly Func<bool, string>? _recordFailure;
+    private string _successAction = "";
+    private Func<bool, string>? _recordFailure;
     private int _seed;
     private MicroChallenge _challenge = null!;
     private Label _status = null!;
@@ -58,59 +59,75 @@ public partial class MicroChallengeOverlay : PanelContainer
     public event Action<string>? SfxRequested;
     public bool? Result => _challenge is { Finished: true } ? _challenge.Success : null;
 
-    public MicroChallengeOverlay(MicroInput input, string title, int seed = 53, bool inShift = false,
-        string successAction = "До столу", Func<bool, string>? recordFailure = null,
-        bool assisted = false, bool easyBounce = false, string backText = "До каталогу")
+    public static MicroChallengeOverlay Create(MicroInput input, string title, int seed, bool inShift,
+        string successAction, Func<bool, string>? recordFailure, bool assisted, bool easyBounce, string backText)
     {
-        _input = input;
-        _title = title;
-        _inShift = inShift;
-        _successAction = successAction;
-        _recordFailure = recordFailure;
-        _assisted = assisted;
-        _easyBounce = easyBounce;
-        _backText = backText;
-        _seed = seed;
+        var overlay = Scene.Instantiate<MicroChallengeOverlay>();
+        overlay._input = input;
+        overlay._title = title;
+        overlay._inShift = inShift;
+        overlay._successAction = successAction;
+        overlay._recordFailure = recordFailure;
+        overlay._assisted = assisted;
+        overlay._easyBounce = easyBounce;
+        overlay._backText = backText;
+        overlay._seed = seed;
+        return overlay;
     }
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-        SetAnchorsPreset(LayoutPreset.FullRect);
-        NoirTheme.AddBackdrop(this, 0.42f);
+        BindLayout();
+        StartChallenge();
+    }
 
-        var center = new CenterContainer();
-        center.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(center);
+    private void BindLayout()
+    {
+        GetNode<Label>("%Title").Text = _title;
+        _status = GetNode<Label>("%Status");
+        _timeBar = GetNode<ProgressBar>("%Timer");
+        _board = GetNode<Label>("%Board");
+        _metricLabel = GetNode<Label>("%MetricLabel");
+        _metricBar = GetNode<ProgressBar>("%Metric");
+        _controls = GetNode<HBoxContainer>("%Answers");
 
-        var card = new PanelContainer { CustomMinimumSize = new Vector2(820, 480) };
-        card.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(NoirTheme.CardBg, 28, NoirTheme.Gold));
-        center.AddChild(card);
+        BindExerciseSurface();
 
-        var root = new VBoxContainer();
-        root.AddThemeConstantOverride("separation", 16);
-        card.AddChild(root);
+        Control memoryActions = GetNode<Control>("%MemoryActions");
+        memoryActions.Visible = _input == MicroInput.Memory;
+        if (memoryActions.Visible)
+        {
+            _memoryErase = NoirTheme.StyleSecondary(GetNode<Button>("%Erase"));
+            _memoryErase.Pressed += () => { _challenge.EraseMemoryDigit(); Render(); };
+            _memoryConfirm = NoirTheme.StylePrimary(GetNode<Button>("%Confirm"));
+            _memoryConfirm.Pressed += () => { _challenge.ConfirmMemory(); Render(); };
+        }
 
-        root.AddChild(NoirTheme.Heading(_title, 28));
-        _status = NoirTheme.Body("", 16, NoirTheme.Muted);
-        root.AddChild(_status);
+        _readyButton = NoirTheme.StylePrimary(GetNode<Button>("%Ready"));
+        _readyButton.Pressed += Begin;
+        Button retry = NoirTheme.StyleSecondary(GetNode<Button>("%Retry"));
+        retry.Visible = !_inShift;
+        retry.Pressed += () => { _seed += 13; StartChallenge(); };
+        _pauseButton = NoirTheme.StyleSecondary(GetNode<Button>("%Pause"));
+        _pauseButton.Pressed += TogglePause;
+        _back = NoirTheme.StyleSecondary(GetNode<Button>("%Back"));
+        _back.Text = _inShift ? "Відмовитися" : _backText;
+        _back.Pressed += () => Closed?.Invoke();
+    }
 
-        _timeBar = NoirTheme.GaugeBar(new Vector2(0, 14), NoirTheme.Gold);
-        _timeBar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        root.AddChild(_timeBar);
-
-        var stageBox = new PanelContainer { CustomMinimumSize = new Vector2(0, 120), SizeFlagsVertical = SizeFlags.ExpandFill };
-        stageBox.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("0d1613e8"), 20));
-        _board = NoirTheme.Heading("", 22);
-        _board.HorizontalAlignment = HorizontalAlignment.Center;
-        _board.VerticalAlignment = VerticalAlignment.Center;
-        _board.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        var stageBody = new VBoxContainer();
+    private void BindExerciseSurface()
+    {
+        var stageBody = GetNode<VBoxContainer>("%StageBody");
         if (_input == MicroInput.Hold)
-            stageBody.AddChild(BuildGazeLights());
-        stageBody.AddChild(_board);
-        stageBox.AddChild(stageBody);
-        root.AddChild(stageBox);
+        {
+            HBoxContainer lights = BuildGazeLights();
+            stageBody.AddChild(lights);
+            stageBody.MoveChild(lights, 0);
+            _holdProgressLabel = GetNode<Label>("%HoldLabel");
+            _holdProgress = GetNode<ProgressBar>("%HoldProgress");
+            _holdProgressLabel.Show();
+            _holdProgress.Show();
+        }
 
         if (_input == MicroInput.Trace)
         {
@@ -143,58 +160,6 @@ public partial class MicroChallengeOverlay : PanelContainer
         {
             _board.SizeFlagsVertical = SizeFlags.ExpandFill;
         }
-
-        if (_input == MicroInput.Hold)
-        {
-            _holdProgressLabel = NoirTheme.Body("", 14, NoirTheme.Cream);
-            root.AddChild(_holdProgressLabel);
-            _holdProgress = NoirTheme.GaugeBar(new Vector2(0, 14), NoirTheme.Gold);
-            root.AddChild(_holdProgress);
-        }
-
-        _metricLabel = NoirTheme.Body("", 14, NoirTheme.Cream);
-        root.AddChild(_metricLabel);
-        _metricBar = NoirTheme.GaugeBar(new Vector2(0, 16), new Color("53c7a2"));
-        _metricBar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        root.AddChild(_metricBar);
-
-        _controls = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        _controls.AddThemeConstantOverride("separation", 12);
-        root.AddChild(_controls);
-
-        if (_input == MicroInput.Memory)
-        {
-            var memoryActions = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            memoryActions.AddThemeConstantOverride("separation", 12);
-            _memoryErase = NoirTheme.StyleSecondary(new Button { Text = "Стерти цифру" });
-            _memoryErase.Pressed += () => { _challenge.EraseMemoryDigit(); Render(); };
-            _memoryConfirm = NoirTheme.StylePrimary(new Button { Text = "Підтвердити код" });
-            _memoryConfirm.Pressed += () => { _challenge.ConfirmMemory(); Render(); };
-            memoryActions.AddChild(_memoryErase);
-            memoryActions.AddChild(_memoryConfirm);
-            root.AddChild(memoryActions);
-        }
-
-        var nav = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        nav.AddThemeConstantOverride("separation", 12);
-        _readyButton = NoirTheme.StylePrimary(new Button { Text = "Готовий", CustomMinimumSize = new Vector2(160, 46) });
-        _readyButton.Pressed += Begin;
-        nav.AddChild(_readyButton);
-        var retry = NoirTheme.StyleSecondary(new Button { Text = "Ще раз", CustomMinimumSize = new Vector2(130, 42) });
-        retry.Pressed += () => { _seed += 13; StartChallenge(); };
-        _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(140, 42) });
-        _pauseButton.Pressed += TogglePause;
-        _back = NoirTheme.StyleSecondary(new Button { Text = _inShift ? "Відмовитися" : _backText, CustomMinimumSize = new Vector2(140, 42) });
-        _back.Pressed += () => Closed?.Invoke();
-        if (!_inShift)
-            nav.AddChild(retry);
-        else
-            retry.QueueFree();
-        nav.AddChild(_pauseButton);
-        nav.AddChild(_back);
-        root.AddChild(nav);
-
-        StartChallenge();
     }
 
     public override void _Process(double delta)

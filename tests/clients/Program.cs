@@ -79,3 +79,11 @@ var afterShift = ShiftBalanceRules.ApplyShiftTransition(balancedLuck, balanceSet
 if (afterShift.DealerLuck != 61 || afterShift.ClientLuck != 44)
     throw new InvalidOperationException("Shift transition must preserve configured carryover percentage.");
 Console.WriteLine("PASS: multi-shift luck equilibrium and shift transition");
+
+var samplesA = ShiftGuestAnalytics.SimulateThreeShifts(roster, luckConfig, balanceSettings, new SeededRandom(77));
+var samplesB = ShiftGuestAnalytics.SimulateThreeShifts(roster, luckConfig, balanceSettings, new SeededRandom(77));
+if (samplesA.Count != 3 || samplesA[0].AverageStake != samplesB[0].AverageStake
+    || samplesA[2].MaxStakeSeen > 35 || samplesA[0].MinStakeSeen < 5
+    || samplesA.Any(s => s.EndingDealerLuck is < 0 or > 100 || s.EndingClientLuck is < 0 or > 100))
+    throw new InvalidOperationException("Three-shift guest analytics must be deterministic and stay within bounds.");
+Console.WriteLine("PASS: deterministic three-shift guest and luck analytics");

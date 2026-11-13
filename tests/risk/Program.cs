@@ -67,3 +67,20 @@ var shiftRelief = tracker.RecordCleanShift(recoveryRisk, shiftIndex: 0, metTarge
 if (shiftRelief?.CrowdDelta != -6 || recoveryRisk.Crowd != 2)
     throw new InvalidOperationException("Clean shift relief must reduce crowd suspicion by 6.");
 Console.WriteLine("PASS: clean-round risk recovery and shift relief");
+
+var auditSettings = new RiskSettings(100, new()
+{
+    ["failed-swap"] = new RiskEvent(0, 12, "Підміну карти помітили за столом."),
+    ["magnet-overheat"] = new RiskEvent(0, 14, "Перегрів магніту привернув увагу за колесом рулетки."),
+    ["missed-target"] = new RiskEvent(15, 0, "План зміни не виконано."),
+    ["clean-round-calm"] = new RiskEvent(0, -4, "Серія чистих раундів заспокоїла гостей."),
+    ["clean-shift-relief"] = new RiskEvent(-8, -6, "Спокійна зміна знизила напругу боса й залу.")
+});
+var audit = ShiftRiskAudit.RunStandardShiftAudit(
+    auditSettings,
+    new RiskRecoveryConfig(2, "clean-round-calm", "clean-shift-relief"),
+    new (int, string)[] { (1, "failed-swap"), (2, null), (3, null), (4, "magnet-overheat"), (5, null), (6, null) },
+    metTarget: true);
+if (!audit.StayedBelowCritical || audit.FinalCrowd >= audit.PeakCrowd)
+    throw new InvalidOperationException("Balanced shift audit must stay below critical and recover crowd suspicion.");
+Console.WriteLine("PASS: shift risk balance audit invariants");

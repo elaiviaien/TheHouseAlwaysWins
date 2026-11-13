@@ -33,7 +33,8 @@ internal static class Program
             ("Dealer ledger reconciles salary, bonus, tips and expenses", LedgerChecks.ReconcilesSalaryBonusTipsAndExpenses),
             ("Multi-shift progression and checkpoint round-trip", ShiftCheckpointChecks.MultiShiftProgressionAndCheckpointRoundTrip),
             ("Roulette sector weights and dice bounce preparation", InfluenceSessionChecks.RouletteWeightsAndDiceBounce),
-            ("Physical operation rewards, streak scaling and shift caps", OperationRewardChecks.CleanOperationTipsAndCaps)
+            ("Physical operation rewards, streak scaling and shift caps", OperationRewardChecks.CleanOperationTipsAndCaps),
+            ("Three-shift session report and checkpoint progression", ShiftReportChecks.ThreeShiftSummaryAndCheckpoint)
         };
 
         int failed = 0;

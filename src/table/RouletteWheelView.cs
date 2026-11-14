@@ -27,7 +27,9 @@ public partial class RouletteWheelView : Node2D
     private const float PocketStep = Mathf.Tau / 37;
 
     public event Action<int>? PocketSelected;
-    public bool ShowInputTip { get; set; }
+
+    public void ShowPracticeTip(bool show) => _pocketInput.TooltipText = show
+        ? "Оберіть число на ободі. Стрілки переміщують ціль, коли колесо у фокусі." : "";
 
     public override void _Ready()
     {
@@ -65,7 +67,6 @@ public partial class RouletteWheelView : Node2D
         {
             Name = "WheelPocketInput", Position = new Vector2(-168, -168), Size = new Vector2(336, 336),
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            TooltipText = ShowInputTip ? "Оберіть число на ободі. Стрілки переміщують ціль, коли колесо у фокусі." : ""
         };
         _pocketInput.GuiInput += HandlePocketInput;
         _pocketInput.MouseExited += () => SetHoveredPocket(-1);

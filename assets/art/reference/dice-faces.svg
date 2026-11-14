@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="128" viewBox="0 0 768 128">
+  <defs>
+    <rect id="face" x="2" y="2" width="124" height="124" rx="12" fill="#efe6d0" stroke="#d9a441" stroke-width="3"/>
+    <circle id="pip" r="9" fill="#12101a"/>
+  </defs>
+  <g><use href="#face"/><use href="#pip" x="64" y="64"/></g>
+  <g transform="translate(128)"><use href="#face"/><use href="#pip" x="30" y="30"/><use href="#pip" x="98" y="98"/></g>
+  <g transform="translate(256)"><use href="#face"/><use href="#pip" x="30" y="30"/><use href="#pip" x="64" y="64"/><use href="#pip" x="98" y="98"/></g>
+  <g transform="translate(384)"><use href="#face"/><use href="#pip" x="30" y="30"/><use href="#pip" x="98" y="30"/><use href="#pip" x="30" y="98"/><use href="#pip" x="98" y="98"/></g>
+  <g transform="translate(512)"><use href="#face"/><use href="#pip" x="30" y="30"/><use href="#pip" x="98" y="30"/><use href="#pip" x="64" y="64"/><use href="#pip" x="30" y="98"/><use href="#pip" x="98" y="98"/></g>
+  <g transform="translate(640)"><use href="#face"/><use href="#pip" x="30" y="30"/><use href="#pip" x="98" y="30"/><use href="#pip" x="30" y="64"/><use href="#pip" x="98" y="64"/><use href="#pip" x="30" y="98"/><use href="#pip" x="98" y="98"/></g>
+</svg>

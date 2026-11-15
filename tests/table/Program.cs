@@ -180,3 +180,62 @@ dynamics.Tick(1.2, paused: false);
 if (!dynamics.CanCelebrate || dynamics.Duck < 0.99)
     throw new InvalidOperationException("AudioDynamics must recover music gain after danger hold expires.");
 Console.WriteLine("PASS: audio config validation and danger ducking dynamics");
+
+string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+string ResolveAsset(string resPath) => Path.Combine(repoRoot, resPath.Replace("res://", "", StringComparison.Ordinal).Replace('/', Path.DirectorySeparatorChar));
+
+var tutorial = JsonSerializer.Deserialize<TutorialConfig>(
+    File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "tutorial.json")), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load tutorial.json.");
+tutorial.Validate();
+
+var guide = JsonSerializer.Deserialize<FirstGameGuideConfig>(
+    File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "first-game-guide.json")), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load first-game-guide.json.");
+guide.Validate();
+foreach (GuideCard card in guide.Lessons.SelectMany(l => l.Cards))
+{
+    if (!File.Exists(ResolveAsset(card.Image)))
+        throw new InvalidOperationException($"Missing guide asset: {card.Image}");
+}
+
+var catalog = JsonSerializer.Deserialize<MinigameCatalogEntry[]>(
+    File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "minigames.json")), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load minigames.json.");
+MinigameCatalogValidator.Validate(catalog);
+if (catalog.Length != 10)
+    throw new InvalidOperationException($"Expected 10 in-scope minigame catalog entries, got {catalog.Length}.");
+foreach (MinigameCatalogEntry entry in catalog)
+{
+    if (!File.Exists(ResolveAsset(entry.Image)))
+        throw new InvalidOperationException($"Missing catalog asset: {entry.Image}");
+}
+if (!File.Exists(ResolveAsset(audioConfig.Music)) || audioConfig.Effects.Values.Any(p => !File.Exists(ResolveAsset(p))))
+    throw new InvalidOperationException("Missing audio asset referenced by audio.json.");
+
+string tempHint = Path.Combine(Path.GetTempPath(), $"house-hints-{Guid.NewGuid():N}.json");
+string tempEntry = Path.Combine(Path.GetTempPath(), $"house-entry-{Guid.NewGuid():N}.json");
+try
+{
+    var hintStore = new OperationHintStore(tempHint);
+    var mem = hintStore.Read();
+    if (mem.HasRead("blackjack") || !mem.Remember("blackjack") || !mem.Remember("roulette"))
+        throw new InvalidOperationException("OperationHintMemory tracking failed.");
+    hintStore.Write(mem);
+    var reloadedMem = hintStore.Read();
+    if (!reloadedMem.HasRead("blackjack") || !reloadedMem.HasRead("roulette") || reloadedMem.HasRead("dice"))
+        throw new InvalidOperationException("OperationHintStore persistence failed.");
+
+    var entryStore = new FirstEntryStore(tempEntry);
+    if (entryStore.Seen())
+        throw new InvalidOperationException("FirstEntryStore must default to unseen.");
+    entryStore.MarkSeen();
+    if (!entryStore.Seen())
+        throw new InvalidOperationException("FirstEntryStore failed to persist seen state.");
+}
+finally
+{
+    if (File.Exists(tempHint)) File.Delete(tempHint);
+    if (File.Exists(tempEntry)) File.Delete(tempEntry);
+}
+Console.WriteLine("PASS: tutorial, guide, minigame catalog, hint stores and asset links");

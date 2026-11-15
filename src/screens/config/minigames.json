@@ -1,0 +1,72 @@
+[
+  {
+    "id": "cards",
+    "group": "Столи",
+    "title": "Блекджек",
+    "description": "Підгляньте нижню карту, перекладіть або підмініть її у тихому вікні.",
+    "image": "res://assets/art/guide/cards.png"
+  },
+  {
+    "id": "wheel",
+    "group": "Столи",
+    "title": "Рулетка",
+    "description": "Оберіть сектор і подайте короткий імпульс магніту, поки мітка в золотій дузі.",
+    "image": "res://assets/art/guide/wheel-pulse.png"
+  },
+  {
+    "id": "dice",
+    "group": "Столи",
+    "title": "Кості",
+    "description": "Підготуйте відскок від бортика, щоб підсилити потрібну грань кубика.",
+    "image": "res://assets/art/guide/dice.png"
+  },
+  {
+    "id": "coins",
+    "group": "Мініігри",
+    "title": "Фішки на сукні",
+    "description": "Заявіть прямий удар або рикошет. Потягніть фішку назад і відпустіть.",
+    "image": "res://assets/art/guide/coins.png"
+  },
+  {
+    "id": "deck",
+    "group": "Мініігри",
+    "title": "Перевірка колоди",
+    "description": "Розгорніть віяло однієї масті, знайдіть пропущену карту та підтвердьте висновок.",
+    "image": "res://assets/art/guide/deck.png"
+  },
+  {
+    "id": "micro-Hold",
+    "group": "Трюки",
+    "title": "Ритм руху",
+    "description": "Рухайте руку, поки гість відвернувся. Відпускайте, коли він повертає голову.",
+    "image": "res://assets/art/guide/micro-Hold.png"
+  },
+  {
+    "id": "micro-Memory",
+    "group": "Трюки",
+    "title": "Пам'ять карт",
+    "description": "Запам'ятайте порядок символів і відтворіть його після того, як карти зникнуть.",
+    "image": "res://assets/art/guide/micro-Memory.png"
+  },
+  {
+    "id": "micro-Track",
+    "group": "Трюки",
+    "title": "Стеження за картою",
+    "description": "Знайдіть десятку й простежте за перестановками карт. Оберіть її нове місце.",
+    "image": "res://assets/art/guide/micro-Track.png"
+  },
+  {
+    "id": "micro-Search",
+    "group": "Трюки",
+    "title": "Змінена ставка",
+    "description": "Запам'ятайте ставки гостей. Знайдіть змінений стос і вкажіть початкову суму.",
+    "image": "res://assets/art/guide/micro-Search.png"
+  },
+  {
+    "id": "micro-Trace",
+    "group": "Трюки",
+    "title": "Точний слід",
+    "description": "Ведіть фішку по лінії. На кожній точці дочекайтеся, поки заповниться кільце.",
+    "image": "res://assets/art/guide/micro-Trace.png"
+  }
+]

@@ -53,3 +53,7 @@
 ## Векторні атласи
 
 У [table-icons.svg](../assets/art/reference/table-icons.svg) кожна група має назву відповідного значення [TableIcon](../src/table/TableIcons.cs). Крок між іконками становить 32 пікселі. Зберігайте порядок груп під час редагування. У [luck-games.svg](../assets/art/reference/luck-games.svg) корпус автомата і дві сторони монетки можна вибрати окремо за іменами `SlotMachine`, `Heads` і `Tails`.
+
+## Технічне відео
+
+[Доповнення до презентації](technical-demo.mp4) змонтовано у FFmpeg із кадрів Godot 4.7.2 .NET, знімків гри за командою `--capture-screens` та уривків `BlackjackRound.cs`, `RiskService.cs` і `FirstTable.cs`. Матеріали гри використано на умовах проєкту. Відео без звуку. Тривалість 72 секунди, 1920 × 1080, 30 кадрів за секунду.

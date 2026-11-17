@@ -7,4 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/risk/House.Risk.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../src/risk/config/*.json" LinkBase="config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -1,9 +1,5 @@
 {
-  "cleanRoundsForRelief": 2,
-  "cleanRoundEventKey": "clean-round-calm",
-  "cleanShiftEventKey": "clean-shift-relief",
-  "events": {
-    "clean-round-calm": { "Boss": 0, "Crowd": -4, "Cause": "Серія чистих раундів заспокоїла гостей." },
-    "clean-shift-relief": { "Boss": -8, "Crowd": -6, "Cause": "Спокійна зміна знизила напругу боса й залу." }
-  }
+  "CleanRoundsForRelief": 2,
+  "CleanRoundEventKey": "clean-round-calm",
+  "CleanShiftEventKey": "clean-shift-relief"
 }

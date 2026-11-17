@@ -87,3 +87,12 @@ if (samplesA.Count != 3 || samplesA[0].AverageStake != samplesB[0].AverageStake
     || samplesA.Any(s => s.EndingDealerLuck is < 0 or > 100 || s.EndingClientLuck is < 0 or > 100))
     throw new InvalidOperationException("Three-shift guest analytics must be deterministic and stay within bounds.");
 Console.WriteLine("PASS: deterministic three-shift guest and luck analytics");
+
+if (Load<AttentionConfig>("attention.json") != attentionConfig || Load<ShiftBalanceSettings>("shift-balance.json") != balanceSettings)
+    throw new InvalidOperationException("Shipped guest configs must load with the same values as the checked settings.");
+Console.WriteLine("PASS: shipped attention and shift balance configs load case-sensitively");
+
+// Без нечутливості до регістру, як читає конфіги FirstTable.
+static T Load<T>(string file) =>
+    System.Text.Json.JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "config", file)))
+    ?? throw new InvalidOperationException($"Empty configuration: {file}");

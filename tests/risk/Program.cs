@@ -79,7 +79,7 @@ var auditSettings = new RiskSettings(100, new()
 var audit = ShiftRiskAudit.RunStandardShiftAudit(
     auditSettings,
     new RiskRecoveryConfig(2, "clean-round-calm", "clean-shift-relief"),
-    new (int, string)[] { (1, "failed-swap"), (2, null), (3, null), (4, "magnet-overheat"), (5, null), (6, null) },
+    new (int, string?)[] { (1, "failed-swap"), (2, null), (3, null), (4, "magnet-overheat"), (5, null), (6, null) },
     metTarget: true);
 if (!audit.StayedBelowCritical || audit.FinalCrowd >= audit.PeakCrowd)
     throw new InvalidOperationException("Balanced shift audit must stay below critical and recover crowd suspicion.");

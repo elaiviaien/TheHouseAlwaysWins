@@ -79,8 +79,22 @@ var auditSettings = new RiskSettings(100, new()
 var audit = ShiftRiskAudit.RunStandardShiftAudit(
     auditSettings,
     new RiskRecoveryConfig(2, "clean-round-calm", "clean-shift-relief"),
-    new (int, string)[] { (1, "failed-swap"), (2, null), (3, null), (4, "magnet-overheat"), (5, null), (6, null) },
+    new (int, string?)[] { (1, "failed-swap"), (2, null), (3, null), (4, "magnet-overheat"), (5, null), (6, null) },
     metTarget: true);
 if (!audit.StayedBelowCritical || audit.FinalCrowd >= audit.PeakCrowd)
     throw new InvalidOperationException("Balanced shift audit must stay below critical and recover crowd suspicion.");
 Console.WriteLine("PASS: shift risk balance audit invariants");
+
+var shippedRisk = new RiskService(Load<RiskSettings>("first-shift.json"));
+shippedRisk.Apply("failed-swap", "shipped-swap");
+var shippedTracker = new RiskRecoveryTracker(Load<RiskRecoveryConfig>("shift-balance.json"));
+shippedTracker.RecordRound(shippedRisk, 1, trickExposed: false);
+if (shippedTracker.RecordRound(shippedRisk, 2, trickExposed: false)?.CrowdDelta != -4
+    || shippedTracker.RecordCleanShift(shippedRisk, 0, metTarget: true)?.CrowdDelta != -6 || shippedRisk.Crowd != 2)
+    throw new InvalidOperationException("Shipped risk configs must load case-sensitively and contain every recovery event.");
+Console.WriteLine("PASS: shipped risk configs drive clean-round recovery");
+
+// Без нечутливості до регістру, як читає конфіги FirstTable.
+static T Load<T>(string file) =>
+    System.Text.Json.JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "config", file)))
+    ?? throw new InvalidOperationException($"Empty configuration: {file}");

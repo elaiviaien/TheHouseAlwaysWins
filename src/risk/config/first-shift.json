@@ -9,6 +9,7 @@
     "dice-exposed": { "Boss": 0, "Crowd": 11, "Cause": "Неприродний кидок костей викликав підозру." },
     "micro-challenge-fail": { "Boss": 0, "Crowd": 9, "Cause": "Невдалий рух у мінігрі привернув увагу гостя." },
     "deck-check-missed": { "Boss": 6, "Crowd": 0, "Cause": "Некомплектна колода залишилася на столі." },
+    "clean-round-calm": { "Boss": 0, "Crowd": -4, "Cause": "Серія чистих раундів заспокоїла гостей." },
     "clean-shift-relief": { "Boss": -8, "Crowd": -6, "Cause": "Спокійна зміна знизила напругу боса й залу." }
   }
 }

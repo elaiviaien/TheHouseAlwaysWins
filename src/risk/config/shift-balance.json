@@ -1,5 +1,39 @@
 {
-  "CleanRoundsForRelief": 2,
-  "CleanRoundEventKey": "clean-round-calm",
-  "CleanShiftEventKey": "clean-shift-relief"
+  "NewShiftEventKey": "new-shift-calm",
+  "Outcome": {
+    "LossEventKey": "round-loss",
+    "GainEventKey": "round-gain",
+    "MissedTargetEventKey": "missed-target"
+  },
+  "Recovery": {
+    "CleanRoundsForRelief": 2,
+    "CleanRoundEventKey": "clean-round-calm",
+    "CleanShiftEventKey": "clean-shift-relief"
+  },
+  "Shifts": [
+    { "Name": "Перший вечір", "Overrides": {} },
+    {
+      "Name": "Стіл під наглядом",
+      "Overrides": {
+        "missed-target": { "Boss": 18, "Crowd": 0 },
+        "noticed-trick": { "Boss": 0, "Crowd": 11 },
+        "failed-swap": { "Boss": 0, "Crowd": 13 },
+        "magnet-overheat": { "Boss": 0, "Crowd": 15 },
+        "dice-exposed": { "Boss": 0, "Crowd": 12 },
+        "micro-challenge-fail": { "Boss": 0, "Crowd": 10 }
+      }
+    },
+    {
+      "Name": "Остання ставка",
+      "Overrides": {
+        "round-loss": { "Boss": 6, "Crowd": 0 },
+        "missed-target": { "Boss": 20, "Crowd": 0 },
+        "noticed-trick": { "Boss": 0, "Crowd": 13 },
+        "failed-swap": { "Boss": 0, "Crowd": 15 },
+        "magnet-overheat": { "Boss": 0, "Crowd": 17 },
+        "dice-exposed": { "Boss": 0, "Crowd": 14 },
+        "micro-challenge-fail": { "Boss": 0, "Crowd": 11 }
+      }
+    }
+  ]
 }

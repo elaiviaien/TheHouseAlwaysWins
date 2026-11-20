@@ -7,9 +7,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/core/House.Core.csproj" />
     <ProjectReference Include="../../src/risk/House.Risk.csproj" />
-  </ItemGroup>
-  <ItemGroup>
+    <Compile Include="../core/Check.cs" Link="Check.cs" />
     <None Include="../../src/risk/config/*.json" LinkBase="config" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,9 @@
 namespace House.Risk;
 
 public sealed record RiskAuditResult(
+    int ShiftIndex,
+    int StartBoss,
+    int StartCrowd,
     int PeakBoss,
     int PeakCrowd,
     int FinalBoss,
@@ -10,46 +13,75 @@ public sealed record RiskAuditResult(
 
 public static class ShiftRiskAudit
 {
-    public static RiskAuditResult RunStandardShiftAudit(
+    public static IReadOnlyList<RiskAuditResult> Run(
         RiskSettings settings,
-        RiskRecoveryConfig recoveryConfig,
-        IReadOnlyList<(int Round, string? ExposureEvent)> rounds,
-        bool metTarget)
+        ShiftRiskBalance balance,
+        RiskAlertThresholds thresholds,
+        IReadOnlyList<ShiftRiskPlan> plans)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(recoveryConfig);
-        ArgumentNullException.ThrowIfNull(rounds);
+        ArgumentNullException.ThrowIfNull(balance);
+        ArgumentNullException.ThrowIfNull(thresholds);
+        ArgumentNullException.ThrowIfNull(plans);
 
-        var service = new RiskService(settings);
-        var tracker = new RiskRecoveryTracker(recoveryConfig);
-        int peakBoss = 0;
-        int peakCrowd = 0;
-
-        foreach ((int round, string? exposureEvent) in rounds)
+        var results = new List<RiskAuditResult>(plans.Count);
+        int boss = 0;
+        int crowd = 0;
+        for (int shift = 0; shift < plans.Count; shift++)
         {
-            bool exposed = !string.IsNullOrWhiteSpace(exposureEvent);
-            if (exposed)
-                service.Apply(exposureEvent!, $"audit-r{round}-{exposureEvent}");
+            RiskService service = balance.StartShift(settings, shift, boss, crowd);
+            RiskAuditResult result = RunShift(service, balance, thresholds, shift, plans[shift]);
+            results.Add(result);
+            boss = result.FinalBoss;
+            crowd = result.FinalCrowd;
+        }
+        return results.AsReadOnly();
+    }
 
+    private static RiskAuditResult RunShift(
+        RiskService service,
+        ShiftRiskBalance balance,
+        RiskAlertThresholds thresholds,
+        int shiftIndex,
+        ShiftRiskPlan plan)
+    {
+        var tracker = new RiskRecoveryTracker(balance.Recovery);
+        int startBoss = service.Boss;
+        int startCrowd = service.Crowd;
+        int peakBoss = startBoss;
+        int peakCrowd = startCrowd;
+
+        for (int index = 0; index < plan.Rounds.Count; index++)
+        {
+            int round = index + 1;
+            RoundRiskPlan step = plan.Rounds[index];
+            bool exposed = !string.IsNullOrWhiteSpace(step.ExposureEvent);
+            if (exposed)
+                TrickRiskBridge.ApplyTrickExposure(service, step.ExposureEvent!, $"trick-{round}");
+            RoundRisk.ApplyRoundResult(service, balance.Outcome, round, step.CasinoProfit);
+            TrackPeaks();
             tracker.RecordRound(service, round, exposed);
-            peakBoss = Math.Max(peakBoss, service.Boss);
-            peakCrowd = Math.Max(peakCrowd, service.Crowd);
         }
 
-        if (!metTarget)
-            service.Apply("missed-target", "audit-shift-miss");
-        else
-            tracker.RecordCleanShift(service, 0, metTarget: true);
+        RoundRisk.ApplyShiftEnd(service, balance.Outcome, plan.MetTarget);
+        tracker.RecordCleanShift(service, shiftIndex, plan.MetTarget);
+        TrackPeaks();
 
-        peakBoss = Math.Max(peakBoss, service.Boss);
-        peakCrowd = Math.Max(peakCrowd, service.Crowd);
-        RiskAlertSnapshot alert = RiskAlertEvaluator.Evaluate(service);
         return new RiskAuditResult(
+            shiftIndex,
+            startBoss,
+            startCrowd,
             peakBoss,
             peakCrowd,
             service.Boss,
             service.Crowd,
-            alert.Overall,
+            RiskAlertEvaluator.Evaluate(service, thresholds).Overall,
             peakBoss < service.Maximum && peakCrowd < service.Maximum);
+
+        void TrackPeaks()
+        {
+            peakBoss = Math.Max(peakBoss, service.Boss);
+            peakCrowd = Math.Max(peakCrowd, service.Crowd);
+        }
     }
 }

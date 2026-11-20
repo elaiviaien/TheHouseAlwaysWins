@@ -16,27 +16,28 @@ public sealed record RiskAlertSnapshot(
 
 public static class RiskAlertEvaluator
 {
-    public static RiskAlertLevel LevelFor(int value, int maximum)
+    public static RiskAlertLevel LevelFor(int value, int maximum, RiskAlertThresholds thresholds)
     {
+        ArgumentNullException.ThrowIfNull(thresholds);
+        thresholds.Validate();
         if (maximum <= 0)
             throw new ArgumentOutOfRangeException(nameof(maximum));
-        int clamped = Math.Clamp(value, 0, maximum);
-        double ratio = (double)clamped / maximum;
-        return ratio >= 1.0 ? RiskAlertLevel.Critical
-            : ratio >= 0.7 ? RiskAlertLevel.Danger
-            : ratio >= 0.4 ? RiskAlertLevel.Caution
+        long percent = Math.Clamp(value, 0, maximum) * 100L;
+        return percent >= maximum * 100L ? RiskAlertLevel.Critical
+            : percent >= (long)maximum * thresholds.DangerPercent ? RiskAlertLevel.Danger
+            : percent >= (long)maximum * thresholds.CautionPercent ? RiskAlertLevel.Caution
             : RiskAlertLevel.Calm;
     }
 
-    public static RiskAlertSnapshot Evaluate(RiskService service)
+    public static RiskAlertSnapshot Evaluate(RiskService service, RiskAlertThresholds thresholds)
     {
         ArgumentNullException.ThrowIfNull(service);
-        RiskAlertLevel boss = LevelFor(service.Boss, service.Maximum);
-        RiskAlertLevel crowd = LevelFor(service.Crowd, service.Maximum);
+        RiskAlertLevel boss = LevelFor(service.Boss, service.Maximum, thresholds);
+        RiskAlertLevel crowd = LevelFor(service.Crowd, service.Maximum, thresholds);
         RiskAlertLevel overall = (RiskAlertLevel)Math.Max((int)boss, (int)crowd);
         string status = overall switch
         {
-            RiskAlertLevel.Critical => "Критичний ризик: зміну може бути перервано.",
+            RiskAlertLevel.Critical => "Критичний ризик: шкалу заповнено, кожен рух на виду.",
             RiskAlertLevel.Danger => "Небезпечна напруга: за столом уважно стежать.",
             RiskAlertLevel.Caution => "Підвищена увага: дійте обережніше.",
             _ => "Спокійна обстановка за столом."

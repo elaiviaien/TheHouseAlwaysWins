@@ -1,4 +1,5 @@
 using Godot;
+using House.Risk;
 
 namespace House.Table;
 
@@ -20,7 +21,7 @@ public partial class GuestPortraitActor : Node2D
             Expression("clients-alarmed-v1", neutral.Region)
         };
 
-        SetMood(0);
+        SetMood(RiskAlertLevel.Calm);
     }
 
     private static AtlasTexture Expression(string file, Rect2 region) => new()
@@ -29,12 +30,18 @@ public partial class GuestPortraitActor : Node2D
         Region = region
     };
 
-    public void SetMood(int mood)
+    public void SetMood(RiskAlertLevel level)
     {
-        int clamped = Math.Clamp(mood, 0, 2);
-        if (_mood == clamped || _expressions.Length == 0)
+        int expression = level switch
+        {
+            RiskAlertLevel.Calm => 0,
+            RiskAlertLevel.Caution => 1,
+            RiskAlertLevel.Danger or RiskAlertLevel.Critical => 2,
+            _ => throw new ArgumentOutOfRangeException(nameof(level))
+        };
+        if (_mood == expression)
             return;
-        _mood = clamped;
-        _head.Texture = _expressions[_mood];
+        _mood = expression;
+        _head.Texture = _expressions[expression];
     }
 }

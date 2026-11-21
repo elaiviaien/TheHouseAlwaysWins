@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="src/table/**/*.cs" Exclude="src/table/logic/**" />
     <Compile Include="src/screens/**/*.cs" Exclude="src/screens/logic/**" />
+    <Compile Include="tests/screens/godot/**/*.cs" Condition="'$(IncludeGameChecks)' != 'false'" />
     <ProjectReference Include="src/core/House.Core.csproj" />
     <ProjectReference Include="src/clients/House.Clients.csproj" />
     <ProjectReference Include="src/risk/House.Risk.csproj" />

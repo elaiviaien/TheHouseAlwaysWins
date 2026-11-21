@@ -11,87 +11,49 @@ public partial class MainMenuScreen : PanelContainer
     public event Action? SettingsRequested;
     public event Action? QuitRequested;
 
-    private bool _hasCheckpoint;
-    private ConfirmationDialog? _confirmOverwrite;
-
-    public MainMenuScreen() : this(false) { }
-
-    public MainMenuScreen(bool hasCheckpoint)
-    {
-        _hasCheckpoint = hasCheckpoint;
-    }
+    public bool HasCheckpoint { get; set; }
+    private ConfirmationDialog _confirmOverwrite = null!;
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        Button continueButton = GetNode<Button>("%Continue");
+        continueButton.Visible = HasCheckpoint;
+        NoirTheme.StylePrimary(continueButton, 18);
+        continueButton.Pressed += () => ContinueShiftRequested?.Invoke();
 
-        var bg = new TextureRect
+        Button startButton = GetNode<Button>("%Start");
+        if (HasCheckpoint)
         {
-            Texture = NoirTheme.LoadTexture("res://assets/art/reference/table-noir-v1.png"),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-            Modulate = new Color(0.55f, 0.55f, 0.58f, 1f),
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
-
-        var center = new CenterContainer();
-        center.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(center);
-
-        var card = new PanelContainer { CustomMinimumSize = new Vector2(460, 0) };
-        card.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("111513eb"), 28));
-        center.AddChild(card);
-
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 12);
-        card.AddChild(box);
-
-        box.AddChild(NoirTheme.Heading("The House Always Wins", 32));
-        box.AddChild(NoirTheme.Body("Нуарна зміна круп'є: блекджек, рулетка, кості, трюки й удача.", 15, NoirTheme.Muted));
-
-        Button? continueButton = _hasCheckpoint
-            ? AddAction(box, "Продовжити зміну", () => ContinueShiftRequested?.Invoke(), primary: true)
-            : null;
-        Button startButton = AddAction(box, "Нова зміна", OnNewGamePressed, primary: !_hasCheckpoint);
-
-        AddAction(box, "Навчання", () => TutorialRequested?.Invoke()).TooltipText = "Окрема зміна з підказками за столом.";
-        AddAction(box, "Мініігри", () => MinigamesRequested?.Invoke());
-        AddAction(box, "Налаштування", () => SettingsRequested?.Invoke());
-        AddAction(box, "Вихід", () => QuitRequested?.Invoke());
-
-        _confirmOverwrite = new ConfirmationDialog
+            startButton.CustomMinimumSize = new Vector2(0, 44);
+            NoirTheme.StyleSecondary(startButton, 16);
+        }
+        else
         {
-            Title = "Почати нову гру?",
-            DialogText = "Знайдено збережену контрольну точку. Початок нової гри замінить поточний прогрес.",
-            OkButtonText = "Почати заново",
-            CancelButtonText = "Скасувати"
-        };
+            NoirTheme.StylePrimary(startButton, 18);
+        }
+        startButton.Pressed += OnNewGamePressed;
+
+        BindAction("%Training", () => TutorialRequested?.Invoke());
+        BindAction("%Minigames", () => MinigamesRequested?.Invoke());
+        BindAction("%Settings", () => SettingsRequested?.Invoke());
+        BindAction("%Quit", () => QuitRequested?.Invoke());
+
+        _confirmOverwrite = GetNode<ConfirmationDialog>("%ConfirmOverwrite");
         _confirmOverwrite.Confirmed += () => StartShiftRequested?.Invoke();
-        AddChild(_confirmOverwrite);
-
-        (continueButton ?? startButton).GrabFocus();
+        (HasCheckpoint ? continueButton : startButton).GrabFocus();
     }
 
     private void OnNewGamePressed()
     {
-        if (_hasCheckpoint && _confirmOverwrite is not null)
+        if (HasCheckpoint)
             _confirmOverwrite.PopupCentered();
         else
             StartShiftRequested?.Invoke();
     }
 
-    private static Button AddAction(VBoxContainer parent, string text, Action callback, bool primary = false)
+    private void BindAction(string path, Action callback)
     {
-        var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, primary ? 50 : 44) };
-        if (primary)
-            NoirTheme.StylePrimary(button, 18);
-        else
-            NoirTheme.StyleSecondary(button, 16);
+        Button button = NoirTheme.StyleSecondary(GetNode<Button>(path), 16);
         button.Pressed += callback;
-        parent.AddChild(button);
-        return button;
     }
 }

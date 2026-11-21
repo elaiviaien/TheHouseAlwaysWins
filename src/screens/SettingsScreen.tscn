@@ -1,0 +1,126 @@
+[gd_scene format=3 uid="uid://dcl10fqeuj077"]
+
+[ext_resource type="Texture2D" uid="uid://phjeem663x5m" path="res://assets/art/reference/table-noir-v1.png" id="backdrop"]
+[ext_resource type="Script" uid="uid://cxvb0rc0k3pst" path="res://src/screens/SettingsScreen.cs" id="root"]
+
+[sub_resource type="StyleBoxEmpty" id="transparent"]
+
+[sub_resource type="StyleBoxFlat" id="card"]
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+bg_color = Color(0.09, 0.115, 0.11, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.93, 0.76, 0.42, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[node name="Settings" type="PanelContainer" unique_id=1316453131]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("transparent")
+script = ExtResource("root")
+
+[node name="Backdrop" type="TextureRect" parent="." unique_id=2129765447]
+modulate = Color(0.35, 0.35, 0.38, 1)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("backdrop")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1708173260]
+layout_mode = 2
+
+[node name="Card" type="PanelContainer" parent="Center" unique_id=804458237]
+custom_minimum_size = Vector2(580, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("card")
+
+[node name="Options" type="VBoxContainer" parent="Center/Card" unique_id=506746990]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Center/Card/Options" unique_id=925750446]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.76, 0.42, 1)
+theme_override_font_sizes/font_size = 28
+text = "Налаштування"
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="Center/Card/Options" unique_id=751211347]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.78, 0.75, 1)
+theme_override_font_sizes/font_size = 14
+text = "Зміни зберігаються автоматично."
+autowrap_mode = 3
+
+[node name="Timing" type="CheckButton" parent="Center/Card/Options" unique_id=239853931]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Допомога з таймінгами"
+
+[node name="Fullscreen" type="CheckButton" parent="Center/Card/Options" unique_id=843577218]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Повний екран"
+
+[node name="Mute" type="CheckButton" parent="Center/Card/Options" unique_id=928768215]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Без звуку"
+
+[node name="MusicLabel" type="Label" parent="Center/Card/Options" unique_id=227657301]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 15
+text = "Гучність музики"
+autowrap_mode = 3
+
+[node name="Music" type="HSlider" parent="Center/Card/Options" unique_id=1793984614]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+
+[node name="EffectsLabel" type="Label" parent="Center/Card/Options" unique_id=560436039]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 15
+text = "Гучність звукових ефектів"
+autowrap_mode = 3
+
+[node name="Effects" type="HSlider" parent="Center/Card/Options" unique_id=1251791381]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+
+[node name="Back" type="Button" parent="Center/Card/Options" unique_id=1191202048]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Назад"

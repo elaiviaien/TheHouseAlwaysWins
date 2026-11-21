@@ -5,16 +5,17 @@ namespace House.Screens;
 
 public partial class MinigameCatalogScreen : PanelContainer
 {
-    private readonly IReadOnlyList<MinigameCatalogEntry> _entries;
+    private IReadOnlyList<MinigameCatalogEntry> _entries = Array.Empty<MinigameCatalogEntry>();
     private string _selectedGroup = "Усі";
     private string _query = "";
     private VBoxContainer _listBox = null!;
     private ScrollContainer _scroll = null!;
 
     public event Action<string>? MinigameSelected;
+    public event Action? GuideRequested;
     public event Action? Closed;
 
-    public MinigameCatalogScreen(IReadOnlyList<MinigameCatalogEntry> entries)
+    public void Configure(IReadOnlyList<MinigameCatalogEntry> entries)
     {
         MinigameCatalogValidator.Validate(entries);
         _entries = entries;
@@ -24,21 +25,13 @@ public partial class MinigameCatalogScreen : PanelContainer
     {
         NoirTheme.StyleFullScreen(this, 24);
 
-        var root = new VBoxContainer();
-        root.AddThemeConstantOverride("separation", 12);
-        AddChild(root);
-
-        root.AddChild(NoirTheme.Heading("Каталог мініігор та окремих проб", 26));
-
-        var filterBar = new HBoxContainer();
-        filterBar.AddThemeConstantOverride("separation", 8);
-        var search = new LineEdit
-        {
-            PlaceholderText = "Пошук за назвою або описом...",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
+        _scroll = GetNode<ScrollContainer>("%Scroll");
+        _listBox = GetNode<VBoxContainer>("%Entries");
+        NoirTheme.StyleSecondary(GetNode<Button>("%Guide")).Pressed += () => GuideRequested?.Invoke();
+        NoirTheme.StyleSecondary(GetNode<Button>("%Back")).Pressed += () => Closed?.Invoke();
+        var filterBar = GetNode<HBoxContainer>("%Filters");
+        var search = GetNode<LineEdit>("%Search");
         search.TextChanged += text => { _query = text.Trim(); RenderList(); };
-        filterBar.AddChild(search);
 
         var groups = new List<string> { "Усі" };
         groups.AddRange(_entries.Select(e => e.Group).Distinct());
@@ -56,18 +49,7 @@ public partial class MinigameCatalogScreen : PanelContainer
             btn.Pressed += () => { _selectedGroup = captured; RenderList(); };
             filterBar.AddChild(btn);
         }
-        root.AddChild(filterBar);
-
-        _scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        _listBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _listBox.AddThemeConstantOverride("separation", 10);
-        _scroll.AddChild(_listBox);
-        root.AddChild(_scroll);
-
-        var back = NoirTheme.StyleSecondary(new Button { Text = "До меню", CustomMinimumSize = new Vector2(150, 44) });
-        back.Pressed += () => Closed?.Invoke();
-        root.AddChild(back);
-
+        search.GrabFocus();
         RenderList();
     }
 

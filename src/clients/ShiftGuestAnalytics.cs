@@ -31,18 +31,15 @@ public static class ShiftGuestAnalytics
 
         for (int shift = 0; shift < 3; shift++)
         {
-            GuestSettings profile = roster.ForShift(shift);
-            var guest = new RegularClient(profile);
-            decimal totalStake = 0m;
-            decimal minStake = decimal.MaxValue;
-            decimal maxStake = decimal.MinValue;
+            RegularClient[] guests = roster.ForShift(shift).Guests
+                .Select(guest => new RegularClient(guest.ToSettings()))
+                .ToArray();
+            var stakes = new List<decimal>(roundsPerShift * guests.Length);
 
             for (int round = 0; round < roundsPerShift; round++)
             {
-                decimal stake = guest.ChooseStake(random);
-                totalStake += stake;
-                minStake = Math.Min(minStake, stake);
-                maxStake = Math.Max(maxStake, stake);
+                foreach (RegularClient guest in guests)
+                    stakes.Add(guest.ChooseStake(random));
 
                 bool trickSuccess = random.NextInt(100) < 65;
                 luck.RecordDealerMinigame(trickSuccess);
@@ -51,9 +48,9 @@ public static class ShiftGuestAnalytics
 
             results.Add(new ShiftGuestSample(
                 shift,
-                decimal.Round(totalStake / roundsPerShift, 2),
-                minStake,
-                maxStake,
+                decimal.Round(stakes.Average(), 2),
+                stakes.Min(),
+                stakes.Max(),
                 luck.DealerLuck,
                 luck.ClientLuck));
 

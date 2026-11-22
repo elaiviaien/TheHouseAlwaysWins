@@ -8,8 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/clients/House.Clients.csproj" />
-  </ItemGroup>
-  <ItemGroup>
+    <Compile Include="../core/Check.cs" Link="Check.cs" />
     <None Include="../../src/clients/config/*.json" LinkBase="config" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/core/config/shifts.json" Link="config/core-shifts.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

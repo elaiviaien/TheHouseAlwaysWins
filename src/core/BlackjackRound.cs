@@ -14,7 +14,9 @@ public sealed class BlackjackRound
             throw new ArgumentOutOfRangeException(nameof(guestCount));
 
         _deck = new CardDeck(random);
-        _guests = Enumerable.Range(0, guestCount).Select(_ => new Hand()).ToArray();
+        _guests = new Hand[guestCount];
+        for (int seat = 0; seat < guestCount; seat++)
+            _guests[seat] = new Hand();
         _stakes = new decimal[guestCount];
     }
 
@@ -43,13 +45,19 @@ public sealed class BlackjackRound
 
     public RoundSnapshot Snapshot()
     {
-        bool hideDealerCard = Phase == RoundPhase.ClientTurns;
-        var seats = _guests.Select((hand, seat) =>
-            new SeatSnapshot(seat, _stakes[seat], Array.AsReadOnly(hand.Cards.ToArray()), hand.Total)).ToArray();
-        var dealerCards = hideDealerCard ? _dealer.Cards.Take(1) : _dealer.Cards;
-        return new RoundSnapshot(Phase, hideDealerCard ? _activeSeat : null, Array.AsReadOnly(seats),
-            Array.AsReadOnly(dealerCards.ToArray()), hideDealerCard,
-            hideDealerCard || _dealer.Cards.Count == 0 ? null : _dealer.Total);
+        var seats = new SeatSnapshot[_guests.Length];
+        for (int seat = 0; seat < _guests.Length; seat++)
+        {
+            Hand hand = _guests[seat];
+            seats[seat] = new SeatSnapshot(seat, _stakes[seat], Array.AsReadOnly(hand.Cards.ToArray()), hand.Total);
+        }
+
+        // Під час ходів гостей друга карта й сума дилера приховані.
+        bool guestsPlaying = Phase == RoundPhase.ClientTurns;
+        Card[] shownCards = guestsPlaying ? new[] { _dealer.Cards[0] } : _dealer.Cards.ToArray();
+        int? dealerTotal = guestsPlaying || shownCards.Length == 0 ? null : _dealer.Total;
+        return new RoundSnapshot(Phase, guestsPlaying ? _activeSeat : null, Array.AsReadOnly(seats),
+            Array.AsReadOnly(shownCards), guestsPlaying, dealerTotal);
     }
 
     public void PlaceBet(int seat, decimal stake)
@@ -89,9 +97,7 @@ public sealed class BlackjackRound
 
     public void Act(int seat, ClientAction action)
     {
-        RequirePhase(RoundPhase.ClientTurns);
-        if (seat != _activeSeat)
-            throw new InvalidOperationException("It is not this guest's turn.");
+        RequireActiveSeat(seat);
 
         switch (action)
         {
@@ -109,9 +115,7 @@ public sealed class BlackjackRound
 
     public void ActWithBottomCard(int seat)
     {
-        RequirePhase(RoundPhase.ClientTurns);
-        if (seat != _activeSeat)
-            throw new InvalidOperationException("It is not this guest's turn.");
+        RequireActiveSeat(seat);
 
         _guests[seat].Add(_deck.DrawBottom());
         AdvancePastFinishedHands();
@@ -142,6 +146,13 @@ public sealed class BlackjackRound
             _activeSeat++;
         if (_activeSeat == _guests.Length)
             Phase = RoundPhase.DealerTurn;
+    }
+
+    private void RequireActiveSeat(int seat)
+    {
+        RequirePhase(RoundPhase.ClientTurns);
+        if (seat != _activeSeat)
+            throw new InvalidOperationException("It is not this guest's turn.");
     }
 
     private void RequireTrickPhase()

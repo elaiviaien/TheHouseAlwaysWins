@@ -154,6 +154,16 @@ public partial class GameRoot
         Vector2 CoinGlobal(FlickPoint point) => flickBoard.GetGlobalTransformWithCanvas() *
             ((flickBoard.Size - configured * flickScale) / 2 + new Vector2((float)point.X, (float)point.Y) * flickScale);
 
+        // Seed 19 дає розкладку bank_alley. Три удари однією фішкою йдуть через звичайний ввід.
+        if (coins.Game.LayoutId != "bank_alley")
+            throw new InvalidOperationException($"Unexpected coin flick fixture: {coins.Game.LayoutId}.");
+        FlickShot[] shots =
+        {
+            new(0, Math.PI, 0.399010),
+            new(0, 1.569962, 0.427343),
+            new(0, 0.260464, 0.191456)
+        };
+        int nextShot = 0;
         bool checkedSingleHitNotWin = false;
         ulong matchDeadline = Time.GetTicksMsec() + 15000;
         while (coins.Result is null && Time.GetTicksMsec() < matchDeadline)
@@ -162,7 +172,9 @@ public partial class GameRoot
             {
                 if (coins.Game.PlayerScore == 1)
                     checkedSingleHitNotWin = true;
-                FlickShot shot = FindCleanShot(coins.Game, coinRules);
+                if (nextShot == shots.Length)
+                    break;
+                FlickShot shot = shots[nextShot++];
                 FlickPoint sourcePos = coins.Game.Coins[shot.Source].Position;
                 Vector2 start = CoinGlobal(sourcePos);
                 Vector2 pull = new Vector2((float)Math.Cos(shot.Angle), (float)Math.Sin(shot.Angle)) * (float)(shot.Power * 110.0) * flickScale;
@@ -181,26 +193,6 @@ public partial class GameRoot
         if (!HasText(coinTable, label => label.StartsWith("Підглядання вдалося")))
             throw new InvalidOperationException("Coin flick did not unlock the action.");
         GD.Print("SMOKE: PASS Deck and multi-point drag coin flick resolve table tricks");
-    }
-
-    private static FlickShot FindCleanShot(CoinFlick game, CoinFlickConfig rules)
-    {
-        var sources = game.Coins.Where(coin => coin.Available && (!game.Chain || coin.Id == game.Selected));
-        foreach (FlickCoin source in sources)
-        {
-            foreach (FlickCoin target in game.Coins.Where(coin => coin.Available && coin.Id != source.Id))
-            {
-                FlickPoint direction = target.Position - source.Position;
-                double angle = Mathf.PosMod(Math.Atan2(direction.Y, direction.X), Math.Tau);
-                double distance = Math.Max(0, direction.Length - 2 * rules.Radius);
-                double power = Math.Clamp(Math.Sqrt(2 * rules.Friction * (distance + 8)) / rules.MaximumSpeed, rules.MinimumPower, 0.98);
-                var shot = new FlickShot(source.Id, angle, power, false);
-                FlickForecast result = game.Forecast(shot);
-                if (result.Accepted && result.Result is { Awarded: > 0 })
-                    return shot;
-            }
-        }
-        throw new InvalidOperationException("No clean coin-flick shot was found in the test layout.");
     }
 
     private async Task CheckLuckAtEachTable()

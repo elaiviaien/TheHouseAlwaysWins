@@ -65,7 +65,8 @@ if (attention.Signal != ClientAttentionSignal.Suspicious || attention.CoolDown(2
     throw new InvalidOperationException("Attention threshold and cooldown failed.");
 Console.WriteLine("PASS: regular guest attention meter and escalation thresholds");
 
-var balanceSettings = Load<ShiftBalanceSettings>("shift-balance.json");
+var luckBalance = Load<ShiftLuckBalance>("shift-balance.json");
+var balanceSettings = luckBalance.ForShift(0);
 var balancedLuck = new LuckState(luckConfig);
 balancedLuck.ApplyModifier(dealerDelta: 30, clientDelta: -20, reason: "Тестовий зсув удачі.");
 var afterRound = ShiftBalanceRules.ApplyRoundEquilibrium(balancedLuck, balanceSettings);
@@ -76,8 +77,9 @@ if (afterShift.DealerLuck != 61 || afterShift.ClientLuck != 44)
     throw new InvalidOperationException("Shift transition must preserve configured carryover percentage.");
 Console.WriteLine("PASS: multi-shift luck equilibrium and shift transition");
 
-var samplesA = ShiftGuestAnalytics.SimulateThreeShifts(roster, luckConfig, balanceSettings, new SeededRandom(77));
-var samplesB = ShiftGuestAnalytics.SimulateThreeShifts(roster, luckConfig, balanceSettings, new SeededRandom(77));
+var simulation = Load<ShiftSimulationSettings>("simulation.json");
+var samplesA = ShiftGuestAnalytics.SimulateShifts(roster, luckConfig, luckBalance, simulation, new SeededRandom(77));
+var samplesB = ShiftGuestAnalytics.SimulateShifts(roster, luckConfig, luckBalance, simulation, new SeededRandom(77));
 Check.True(samplesA.SequenceEqual(samplesB));
 Check.True(samplesA.Count == 3 && samplesA[2].MaxStakeSeen <= 35 && samplesA[0].MinStakeSeen >= 5
     && samplesA.All(s => s.EndingDealerLuck is >= 0 and <= 100 && s.EndingClientLuck is >= 0 and <= 100));
@@ -87,6 +89,7 @@ var regularGuest = Load<GuestSettings>("regular-guest.json");
 regularGuest.Validate();
 var progression = Load<ShiftProgressionConfig>("core-shifts.json");
 Check.Equal(progression.Shifts.Length, roster.Shifts.Length);
+Check.Equal(progression.Shifts.Length, luckBalance.Shifts.Length);
 for (int shift = 0; shift < progression.Shifts.Length; shift++)
 {
     Check.Equal(progression.ForShift(shift).GuestCount, roster.ForShift(shift).Guests.Length);
@@ -95,13 +98,17 @@ for (int shift = 0; shift < progression.Shifts.Length; shift++)
         continue;
     Check.True(roster.ForShift(shift).Guests.Min(g => g.MinimumStake) > roster.ForShift(shift - 1).Guests.Min(g => g.MinimumStake));
     Check.True(roster.ForShift(shift).Guests.Max(g => g.MaximumStake) > roster.ForShift(shift - 1).Guests.Max(g => g.MaximumStake));
+    Check.True(luckBalance.ForShift(shift).RoundDealerDecay > luckBalance.ForShift(shift - 1).RoundDealerDecay);
+    Check.True(luckBalance.ForShift(shift).ShiftLuckCarryoverPercent < luckBalance.ForShift(shift - 1).ShiftLuckCarryoverPercent);
 }
 Check.Throws<ArgumentOutOfRangeException>(() => roster.ForShift(-1));
 Check.Throws<ArgumentOutOfRangeException>(() => roster.ForShift(3));
+Check.Throws<ArgumentOutOfRangeException>(() => luckBalance.ForShift(3));
 Check.Throws<ArgumentException>(() => new TableBetSettings(101, tableBets.RouletteWeights).Validate());
 Check.Throws<ArgumentException>(() => new TableBetSettings(10, new[] { new RouletteBetWeight("Moon", 1) }).Validate());
+Check.Throws<ArgumentException>(() => (luckGames with { SlotSymbolCount = 1 }).Validate());
 Check.Throws<ArgumentOutOfRangeException>(() => regularGuest.PickStake(new BrokenRandom()));
-Console.WriteLine("PASS: shipped guest configs match three core shifts and stakes grow");
+Console.WriteLine("PASS: shipped guest configs match three core shifts and grow in difficulty");
 
 const int Samples = 20000;
 for (int shift = 0; shift < roster.Shifts.Length; shift++)

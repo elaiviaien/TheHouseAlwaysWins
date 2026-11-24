@@ -91,7 +91,7 @@ public partial class CoinFlickOverlay : PanelContainer
         sidebar.AddChild(_aimHelp);
 
         _boardTexture = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-board-v1.png");
-        // PNGs include transparent margins. Fit the art itself to the shot and cup hit areas.
+        // Прозорі поля PNG не враховуємо: видимий край має збігатися з межею зіткнення.
         if (NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-cup-v1.png") is { } cup)
             _cupTexture = new AtlasTexture { Atlas = cup, Region = new Rect2(240, 200, 808, 808), FilterClip = true };
         if (NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-token-v1.png") is { } token)
@@ -195,7 +195,7 @@ public partial class CoinFlickOverlay : PanelContainer
                 _lastResolvedShot = last.Shot;
                 if (last.BankBeforeHit && last.Awarded > _config.HitScore)
                     SfxRequested?.Invoke("success");
-                else if (last.Fallen.Count > 0)
+                else if (last.CoinFell)
                     SfxRequested?.Invoke("warning");
             }
             Render();
@@ -329,7 +329,7 @@ public partial class CoinFlickOverlay : PanelContainer
     {
         if (!CanAim)
             return;
-        if (_game.Shoot(new FlickShot(_game.Selected, angle, power, BankCall: false)))
+        if (_game.Shoot(new FlickShot(_game.Selected, angle, power)))
             SfxRequested?.Invoke("chips");
         Render();
         _boardCanvas.QueueRedraw();

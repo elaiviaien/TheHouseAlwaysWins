@@ -2,7 +2,21 @@ using House.Core;
 
 namespace House.Clients;
 
-public sealed record GuestSettings(int MinimumStake, int MaximumStake, int StandTotal);
+public sealed record GuestSettings(int MinimumStake, int MaximumStake, int StandTotal)
+{
+    public void Validate()
+    {
+        if (MinimumStake < 1 || MaximumStake < MinimumStake
+            || StandTotal is < 1 or > BlackjackRules.TargetTotal)
+            throw new ArgumentOutOfRangeException(nameof(GuestSettings));
+    }
+
+    public int PickStake(IRandom random)
+    {
+        Validate();
+        return MinimumStake + CheckedRandom.Next(random, MaximumStake - MinimumStake + 1);
+    }
+}
 
 public sealed class RegularClient
 {
@@ -11,21 +25,11 @@ public sealed class RegularClient
     public RegularClient(GuestSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.MinimumStake < 1 || settings.MaximumStake < settings.MinimumStake
-            || settings.StandTotal is < 1 or > BlackjackRules.TargetTotal)
-            throw new ArgumentOutOfRangeException(nameof(settings));
+        settings.Validate();
         _settings = settings;
     }
 
-    public decimal ChooseStake(IRandom random)
-    {
-        ArgumentNullException.ThrowIfNull(random);
-        int length = _settings.MaximumStake - _settings.MinimumStake + 1;
-        int offset = random.NextInt(length);
-        if (offset < 0 || offset >= length)
-            throw new ArgumentOutOfRangeException(nameof(random));
-        return _settings.MinimumStake + offset;
-    }
+    public decimal ChooseStake(IRandom random) => _settings.PickStake(random);
 
     public ClientAction Decide(SeatSnapshot hand, Card dealerUp)
     {

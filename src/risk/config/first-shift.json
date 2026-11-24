@@ -2,6 +2,7 @@
   "Maximum": 100,
   "Events": {
     "round-loss": { "Boss": 5, "Crowd": 0, "Cause": "Казино втратило гроші в раунді." },
+    "round-gain": { "Boss": -4, "Crowd": 0, "Cause": "Прибуток казино заспокоює боса." },
     "missed-target": { "Boss": 15, "Crowd": 0, "Cause": "План зміни не виконано." },
     "noticed-trick": { "Boss": 0, "Crowd": 10, "Cause": "Гість помітив трюк." },
     "failed-swap": { "Boss": 0, "Crowd": 12, "Cause": "Підміну карти помітили за столом." },
@@ -10,6 +11,7 @@
     "micro-challenge-fail": { "Boss": 0, "Crowd": 9, "Cause": "Невдалий рух у мінігрі привернув увагу гостя." },
     "deck-check-missed": { "Boss": 6, "Crowd": 0, "Cause": "Некомплектна колода залишилася на столі." },
     "clean-round-calm": { "Boss": 0, "Crowd": -4, "Cause": "Серія чистих раундів заспокоїла гостей." },
-    "clean-shift-relief": { "Boss": -8, "Crowd": -6, "Cause": "Спокійна зміна знизила напругу боса й залу." }
+    "clean-shift-relief": { "Boss": -8, "Crowd": -6, "Cause": "Спокійна зміна знизила напругу боса й залу." },
+    "new-shift-calm": { "Boss": 0, "Crowd": -15, "Cause": "За столом нові гості, підозра залу трохи спала." }
   }
 }

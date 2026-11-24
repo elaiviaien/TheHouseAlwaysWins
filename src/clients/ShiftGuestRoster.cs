@@ -1,12 +1,15 @@
 namespace House.Clients;
 
-public sealed record ShiftGuestRoster(GuestSettings[] ShiftProfiles)
+public sealed record ShiftGuestRoster(ShiftGuests[] Shifts)
 {
-    public GuestSettings ForShift(int shiftIndex)
+    public ShiftGuests ForShift(int shiftIndex)
     {
-        if (ShiftProfiles is null || ShiftProfiles.Length == 0)
+        if (Shifts is null || Shifts.Length == 0)
             throw new InvalidOperationException("Guest roster is empty.");
-        int clamped = Math.Clamp(shiftIndex, 0, ShiftProfiles.Length - 1);
-        return ShiftProfiles[clamped];
+        if (shiftIndex < 0 || shiftIndex >= Shifts.Length)
+            throw new ArgumentOutOfRangeException(nameof(shiftIndex));
+        ShiftGuests shift = Shifts[shiftIndex] ?? throw new InvalidOperationException("Shift guests are missing.");
+        shift.Validate();
+        return shift;
     }
 }

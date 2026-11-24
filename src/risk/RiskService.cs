@@ -11,20 +11,33 @@ public sealed class RiskService
     private readonly Dictionary<string, RiskEvent> _events;
     private readonly Dictionary<string, string> _applied = new();
 
-    public RiskService(RiskSettings settings)
+    public RiskService(RiskSettings settings, int boss = 0, int crowd = 0)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (settings.Maximum <= 0 || settings.Events is null || settings.Events.Count == 0
             || settings.Events.Values.Any(entry => entry is null || string.IsNullOrWhiteSpace(entry.Cause)))
             throw new ArgumentException("Invalid risk settings.", nameof(settings));
+        if (boss < 0 || boss > settings.Maximum)
+            throw new ArgumentOutOfRangeException(nameof(boss));
+        if (crowd < 0 || crowd > settings.Maximum)
+            throw new ArgumentOutOfRangeException(nameof(crowd));
 
         Maximum = settings.Maximum;
         _events = new Dictionary<string, RiskEvent>(settings.Events);
+        Boss = boss;
+        Crowd = crowd;
     }
 
     public int Maximum { get; }
     public int Boss { get; private set; }
     public int Crowd { get; private set; }
+
+    public void RequireEvents(params string[] eventTypes)
+    {
+        foreach (string type in eventTypes)
+            if (!_events.ContainsKey(type))
+                throw new ArgumentException($"Missing risk event: {type}", nameof(eventTypes));
+    }
 
     public RiskChange? Apply(string eventType, string eventId)
     {

@@ -34,7 +34,8 @@ internal static class Program
             ("Multi-shift progression and checkpoint round-trip", ShiftCheckpointChecks.MultiShiftProgressionAndCheckpointRoundTrip),
             ("Roulette sector weights and dice bounce preparation", InfluenceSessionChecks.RouletteWeightsAndDiceBounce),
             ("Physical operation rewards, streak scaling and shift caps", OperationRewardChecks.CleanOperationTipsAndCaps),
-            ("Three-shift session report and checkpoint progression", ShiftReportChecks.ThreeShiftSummaryAndCheckpoint)
+            ("Three-shift session report and checkpoint progression", ShiftReportChecks.ThreeShiftSummaryAndCheckpoint),
+            ("Each seated guest keeps their own luck", GuestLuckChecks.EachGuestKeepsOwnLuck)
         };
 
         int failed = 0;

@@ -1,7 +1,65 @@
 {
-  "ShiftProfiles": [
-    { "MinimumStake": 5, "MaximumStake": 15, "StandTotal": 16 },
-    { "MinimumStake": 10, "MaximumStake": 25, "StandTotal": 17 },
-    { "MinimumStake": 15, "MaximumStake": 35, "StandTotal": 17 }
+  "Shifts": [
+    {
+      "Name": "Перший вечір",
+      "Guests": [
+        { "Name": "Марта", "MinimumStake": 5, "MaximumStake": 10, "StandTotal": 16 },
+        { "Name": "Віктор", "MinimumStake": 8, "MaximumStake": 15, "StandTotal": 17 }
+      ],
+      "TableBets": {
+        "DiceDoublePercent": 20,
+        "RouletteWeights": [
+          { "Type": "Red", "Weight": 16 },
+          { "Type": "Black", "Weight": 16 },
+          { "Type": "Odd", "Weight": 16 },
+          { "Type": "Even", "Weight": 16 },
+          { "Type": "FirstDozen", "Weight": 10 },
+          { "Type": "SecondDozen", "Weight": 10 },
+          { "Type": "ThirdDozen", "Weight": 10 },
+          { "Type": "Number", "Weight": 6 }
+        ]
+      }
+    },
+    {
+      "Name": "Стіл під наглядом",
+      "Guests": [
+        { "Name": "Марта", "MinimumStake": 10, "MaximumStake": 18, "StandTotal": 17 },
+        { "Name": "Віктор", "MinimumStake": 14, "MaximumStake": 25, "StandTotal": 17 }
+      ],
+      "TableBets": {
+        "DiceDoublePercent": 25,
+        "RouletteWeights": [
+          { "Type": "Red", "Weight": 14 },
+          { "Type": "Black", "Weight": 14 },
+          { "Type": "Odd", "Weight": 14 },
+          { "Type": "Even", "Weight": 14 },
+          { "Type": "FirstDozen", "Weight": 11 },
+          { "Type": "SecondDozen", "Weight": 11 },
+          { "Type": "ThirdDozen", "Weight": 11 },
+          { "Type": "Number", "Weight": 11 }
+        ]
+      }
+    },
+    {
+      "Name": "Остання ставка",
+      "Guests": [
+        { "Name": "Марта", "MinimumStake": 15, "MaximumStake": 25, "StandTotal": 17 },
+        { "Name": "Віктор", "MinimumStake": 20, "MaximumStake": 30, "StandTotal": 17 },
+        { "Name": "Леон", "MinimumStake": 25, "MaximumStake": 35, "StandTotal": 17 }
+      ],
+      "TableBets": {
+        "DiceDoublePercent": 30,
+        "RouletteWeights": [
+          { "Type": "Red", "Weight": 12 },
+          { "Type": "Black", "Weight": 12 },
+          { "Type": "Odd", "Weight": 12 },
+          { "Type": "Even", "Weight": 12 },
+          { "Type": "FirstDozen", "Weight": 12 },
+          { "Type": "SecondDozen", "Weight": 12 },
+          { "Type": "ThirdDozen", "Weight": 12 },
+          { "Type": "Number", "Weight": 16 }
+        ]
+      }
+    }
   ]
 }

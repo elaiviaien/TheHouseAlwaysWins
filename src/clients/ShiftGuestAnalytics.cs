@@ -12,52 +12,52 @@ public sealed record ShiftGuestSample(
 
 public static class ShiftGuestAnalytics
 {
-    public static IReadOnlyList<ShiftGuestSample> SimulateThreeShifts(
+    public static IReadOnlyList<ShiftGuestSample> SimulateShifts(
         ShiftGuestRoster roster,
         LuckConfig luckConfig,
-        ShiftBalanceSettings balance,
-        IRandom random,
-        int roundsPerShift = 6)
+        ShiftLuckBalance balance,
+        ShiftSimulationSettings simulation,
+        IRandom random)
     {
         ArgumentNullException.ThrowIfNull(roster);
         ArgumentNullException.ThrowIfNull(luckConfig);
         ArgumentNullException.ThrowIfNull(balance);
+        ArgumentNullException.ThrowIfNull(simulation);
         ArgumentNullException.ThrowIfNull(random);
-        if (roundsPerShift < 1)
-            throw new ArgumentOutOfRangeException(nameof(roundsPerShift));
+        simulation.Validate();
 
         var luck = new LuckState(luckConfig);
-        var results = new List<ShiftGuestSample>(3);
+        int shifts = simulation.TrickSuccessPercents.Length;
+        var results = new List<ShiftGuestSample>(shifts);
 
-        for (int shift = 0; shift < 3; shift++)
+        for (int shift = 0; shift < shifts; shift++)
         {
-            GuestSettings profile = roster.ForShift(shift);
-            var guest = new RegularClient(profile);
-            decimal totalStake = 0m;
-            decimal minStake = decimal.MaxValue;
-            decimal maxStake = decimal.MinValue;
+            ShiftBalanceSettings settings = balance.ForShift(shift);
+            if (shift > 0)
+                ShiftBalanceRules.ApplyShiftTransition(luck, settings);
 
-            for (int round = 0; round < roundsPerShift; round++)
+            RegularClient[] guests = roster.ForShift(shift).Guests
+                .Select(guest => new RegularClient(guest.ToSettings()))
+                .ToArray();
+            var stakes = new List<decimal>(simulation.RoundsPerShift * guests.Length);
+
+            for (int round = 0; round < simulation.RoundsPerShift; round++)
             {
-                decimal stake = guest.ChooseStake(random);
-                totalStake += stake;
-                minStake = Math.Min(minStake, stake);
-                maxStake = Math.Max(maxStake, stake);
+                foreach (RegularClient guest in guests)
+                    stakes.Add(guest.ChooseStake(random));
 
-                bool trickSuccess = random.NextInt(100) < 65;
-                luck.RecordDealerMinigame(trickSuccess);
-                ShiftBalanceRules.ApplyRoundEquilibrium(luck, balance);
+                bool success = CheckedRandom.Next(random, 100) < simulation.TrickSuccessPercents[shift];
+                luck.RecordDealerMinigame(success);
+                ShiftBalanceRules.ApplyRoundEquilibrium(luck, settings);
             }
 
             results.Add(new ShiftGuestSample(
                 shift,
-                decimal.Round(totalStake / roundsPerShift, 2),
-                minStake,
-                maxStake,
+                decimal.Round(stakes.Average(), 2),
+                stakes.Min(),
+                stakes.Max(),
                 luck.DealerLuck,
                 luck.ClientLuck));
-
-            ShiftBalanceRules.ApplyShiftTransition(luck, balance);
         }
 
         return results.AsReadOnly();

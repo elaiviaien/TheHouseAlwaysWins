@@ -5,11 +5,20 @@ namespace House.Clients;
 public enum LuckTarget { Dealer, Guests }
 
 public sealed record LuckGamesSettings(
+    int SlotSymbolCount,
     int SlotJackpotDelta,
     int SlotPairDelta,
     int SlotMissPenalty,
     int CoinFlipWinDelta,
-    int CoinFlipLossPenalty);
+    int CoinFlipLossPenalty)
+{
+    public void Validate()
+    {
+        if (SlotSymbolCount < 2 || SlotPairDelta < 0 || SlotJackpotDelta < SlotPairDelta
+            || SlotMissPenalty < 0 || CoinFlipWinDelta < 0 || CoinFlipLossPenalty < 0)
+            throw new ArgumentException("Invalid luck game settings.");
+    }
+}
 
 public sealed record SlotSpinOutcome(int Reel1, int Reel2, int Reel3, LuckSnapshot Luck);
 public sealed record CoinFlipOutcome(bool Heads, bool GuessedHeads, bool Won, LuckSnapshot Luck);
@@ -25,10 +34,11 @@ public static class LuckMinigameEffects
         ArgumentNullException.ThrowIfNull(luck);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
+        settings.Validate();
 
-        int r1 = random.NextInt(5);
-        int r2 = random.NextInt(5);
-        int r3 = random.NextInt(5);
+        int r1 = CheckedRandom.Next(random, settings.SlotSymbolCount);
+        int r2 = CheckedRandom.Next(random, settings.SlotSymbolCount);
+        int r3 = CheckedRandom.Next(random, settings.SlotSymbolCount);
 
         int delta;
         string reason;
@@ -64,8 +74,9 @@ public static class LuckMinigameEffects
         ArgumentNullException.ThrowIfNull(luck);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
+        settings.Validate();
 
-        bool heads = random.NextInt(2) == 0;
+        bool heads = CheckedRandom.Next(random, 2) == 0;
         bool won = heads == guessHeads;
         int delta = won ? settings.CoinFlipWinDelta : -settings.CoinFlipLossPenalty;
         string reason = won ? "Підкидання монетки: вгадано сторону." : "Підкидання монетки: промах.";

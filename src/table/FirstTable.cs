@@ -27,7 +27,11 @@ public partial class FirstTable : PanelContainer
     private MoneyReport? _report;
     private LuckState? _luck;
     private RiskService? _risk;
-    private RegularClient? _guest;
+    private RegularClient[] _guests = Array.Empty<RegularClient>();
+    private ShiftRiskBalance? _riskBalance;
+    private RiskRecoveryTracker? _recovery;
+    private RiskAlertThresholds? _alerts;
+    private bool _exposedThisRound;
     private IRandom? _bets;
     private RoundResult? _lastResult;
     private Card? _peekedBottom;
@@ -92,8 +96,15 @@ public partial class FirstTable : PanelContainer
             _timing = Read<TimingConfig>("table/config/timing.json");
             _economy = Read<EconomySettings>("core/config/economy.json");
             _luck = new LuckState(Read<LuckConfig>("clients/config/luck.json"), guestCount: settings.GuestCount);
-            _guest = new RegularClient(Read<GuestSettings>("clients/config/regular-guest.json"));
-            _risk = new RiskService(Read<RiskSettings>("risk/config/first-shift.json"));
+            _guests = Read<ShiftGuestRoster>("clients/config/shift-guests.json").ForShift(0).Guests
+                .Select(guest => new RegularClient(guest.ToSettings()))
+                .ToArray();
+            if (_guests.Length != settings.GuestCount)
+                throw new InvalidOperationException("The first shift guest roster does not match the table seats.");
+            _riskBalance = Read<ShiftRiskBalance>("risk/config/shift-balance.json");
+            _risk = _riskBalance.StartShift(Read<RiskSettings>("risk/config/first-shift.json"), shiftIndex: 0);
+            _recovery = new RiskRecoveryTracker(_riskBalance.Recovery);
+            _alerts = Read<RiskAlertThresholds>("risk/config/alerts.json");
             _bets = new SeededRandom(~Seed);
             _report = null;
             _peekedBottom = null;
@@ -109,8 +120,9 @@ public partial class FirstTable : PanelContainer
         {
             var round = _shift.StartRound();
             for (int seat = 0; seat < _shift.Settings.GuestCount; seat++)
-                round.PlaceBet(seat, _guest!.ChooseStake(_bets!));
+                round.PlaceBet(seat, _guests[seat].ChooseStake(_bets!));
             round.CloseBets();
+            _exposedThisRound = false;
             _lastResult = null;
             _peekedBottom = null;
             _cause = "";
@@ -126,19 +138,19 @@ public partial class FirstTable : PanelContainer
                 case RoundPhase.ClientTurns:
                     var snapshot = round.Snapshot();
                     int seat = snapshot.ActiveSeat!.Value;
-                    round.Act(seat, _guest!.Decide(snapshot.Seats[seat], snapshot.DealerCards[0]));
+                    round.Act(seat, _guests[seat].Decide(snapshot.Seats[seat], snapshot.DealerCards[0]));
                     break;
                 case RoundPhase.DealerTurn:
                     round.StepDealer();
                     break;
                 case RoundPhase.Settlements:
                     _lastResult = _shift.FinishRound();
-                    if (_lastResult.CasinoProfit < 0)
-                        AddCause(_risk!.Apply("round-loss", $"round-{_lastResult.Number}"));
+                    AddCause(RoundRisk.ApplyRoundResult(_risk!, _riskBalance!.Outcome, _lastResult.Number, _lastResult.CasinoProfit));
+                    AddCause(_recovery!.RecordRound(_risk!, _lastResult.Number, _exposedThisRound));
                     if (_shift.Finished)
                     {
-                        if (!_shift.MetTarget)
-                            AddCause(_risk!.Apply("missed-target", "shift-end"));
+                        AddCause(RoundRisk.ApplyShiftEnd(_risk!, _riskBalance.Outcome, _shift.MetTarget));
+                        AddCause(_recovery.RecordCleanShift(_risk!, shiftIndex: 0, _shift.MetTarget));
                         _ledger.RecordShiftPay(_shift.Profit, _shift.MetTarget, _economy!);
                         _report = _ledger.BuildReport();
                     }
@@ -172,6 +184,7 @@ public partial class FirstTable : PanelContainer
         else
         {
             _luck?.RecordDealerMinigame(success: false);
+            _exposedThisRound = true;
             AddCause(_risk!.Apply("failed-swap", $"swap-{_shift.CompletedRounds}-{_swapRepetitions}"));
         }
         Render();
@@ -179,7 +192,7 @@ public partial class FirstTable : PanelContainer
 
     private void AddCause(RiskChange? change)
     {
-        if (change is not null)
+        if (change is { BossDelta: not 0 } or { CrowdDelta: not 0 })
         {
             string formatted = RiskSummary.FormatChange(change);
             _cause = string.IsNullOrEmpty(_cause) ? formatted : $"{_cause}\n{formatted}";
@@ -206,7 +219,7 @@ public partial class FirstTable : PanelContainer
             string.Concat(_luck.GuestLuck.Select((luck, seat) => $" · Гість {seat + 1} {luck}/100"));
         _progress.Text = shift is null ? "Одна зміна за столами казино." :
             $"Раунди {shift.CompletedRounds}/{shift.Settings.RoundLimit}    Прибуток {shift.Profit:0.###}/{shift.Settings.ProfitTarget:0.###}    Гаманець {_ledger.Balance:0.##}" +
-            $"\n{RiskSummary.FromService(_risk!).Headline}{luckText}" +
+            $"\n{RiskSummary.FromService(_risk!).Headline} · {RiskAlertEvaluator.Evaluate(_risk!, _alerts!).StatusText}{luckText}" +
             (_peekedBottom is null ? "" : $"\nНижня карта: {Rank(_peekedBottom.Rank)}{Suit(_peekedBottom.Suit)}");
         _cards.Text = round is null ? (shift is null ? "" : $"Брифінг зміни: ціль прибутку {shift.Settings.ProfitTarget:0.##}, раундів {shift.Settings.RoundLimit}.") : Describe(round);
         string ledgerSummary = _report is null ? "" : $"\nЗароблено за зміну: +{_report.Earned:0.##} (баланс {_report.ClosingWallet:0.##})";

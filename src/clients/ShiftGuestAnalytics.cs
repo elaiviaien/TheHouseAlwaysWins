@@ -26,17 +26,21 @@ public static class ShiftGuestAnalytics
         ArgumentNullException.ThrowIfNull(random);
         simulation.Validate();
 
-        var luck = new LuckState(luckConfig);
+        var luck = new LuckState(luckConfig, guestCount: roster.ForShift(0).Guests.Length);
         int shifts = simulation.TrickSuccessPercents.Length;
         var results = new List<ShiftGuestSample>(shifts);
 
         for (int shift = 0; shift < shifts; shift++)
         {
             ShiftBalanceSettings settings = balance.ForShift(shift);
+            ShiftGuests table = roster.ForShift(shift);
             if (shift > 0)
+            {
+                luck.SeatGuests(table.Guests.Length, $"Зміна «{table.Name}»: гості займають місця.");
                 ShiftBalanceRules.ApplyShiftTransition(luck, settings);
+            }
 
-            RegularClient[] guests = roster.ForShift(shift).Guests
+            RegularClient[] guests = table.Guests
                 .Select(guest => new RegularClient(guest.ToSettings()))
                 .ToArray();
             var stakes = new List<decimal>(simulation.RoundsPerShift * guests.Length);

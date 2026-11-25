@@ -187,10 +187,10 @@ public partial class GameRoot : Control
     private async Task QuitAfterAudioStops(int exitCode)
     {
         SceneTree tree = GetTree();
-        // A payout can be queued in the frame that ends the smoke test.
+        // Виплата може стати в чергу в останньому кадрі тесту.
         await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         _audio.StopPlayback();
-        // The mixer uses wall time even when the game runs with --fixed-fps.
+        // Мікшер працює за реальним часом навіть у режимі --fixed-fps.
         await Task.Delay(100);
         tree.Quit(exitCode);
     }

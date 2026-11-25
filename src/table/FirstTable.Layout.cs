@@ -8,7 +8,6 @@ public partial class FirstTable
     private readonly record struct SeatLayout(Vector2 Portrait, Vector2 Plate, Vector2 Chips,
         Vector2 PlateSize, Vector2 LabelSize);
 
-    // Visual stage nodes
     private Control _stage = null!;
     private readonly GuestPortraitActor[] _portraits = new GuestPortraitActor[3];
     private readonly Panel[] _seatPlates = new Panel[3];
@@ -27,7 +26,6 @@ public partial class FirstTable
     private DiceTableActor _diceActor = null!;
     private DealerHandActor _handActor = null!;
 
-    // HUD & controls
     private Label _heading = null!;
     private TableHud _tableHud = null!;
     private RiskGauge _bossGauge = null!;

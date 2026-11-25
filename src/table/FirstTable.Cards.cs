@@ -38,7 +38,6 @@ public partial class FirstTable
             }
         }
 
-        // Dealer cards centered at y = 466
         int dealerSlots = round.DealerCards.Count + (round.DealerCardHidden ? 1 : 0);
         float dealerBaseX = 640 - (dealerSlots * 46) / 2f - 20;
         for (int c = 0; c < round.DealerCards.Count; c++)

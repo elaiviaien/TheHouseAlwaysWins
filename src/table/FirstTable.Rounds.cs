@@ -11,7 +11,7 @@ public partial class FirstTable
     private void StartNextRound()
     {
         _activeGame = _playlist[Math.Min(_completedRounds, _playlist.Length - 1)];
-        // Resume and uninterrupted play must draw the same bets and outcomes.
+        // Після завантаження ті самі раунди мають давати ті самі ставки й результати.
         int roundSeed = unchecked(Seed + _shiftIndex * 101 + _completedRounds * 397);
         _rng = new SeededRandom(roundSeed);
         _bets = new SeededRandom(~roundSeed);

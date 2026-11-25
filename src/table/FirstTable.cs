@@ -30,7 +30,6 @@ public partial class FirstTable : PanelContainer
     private bool HasNextShift => !IsTraining && PracticeTableMode is null &&
         _progression is not null && _shiftIndex + 1 < _progression.Shifts.Length;
 
-    // Shift progression & config
     private ShiftProgressionConfig? _progression;
     private ShiftGuestRoster? _roster;
     private int _shiftIndex;
@@ -43,7 +42,6 @@ public partial class FirstTable : PanelContainer
     private bool _shiftStarted;
     private CasinoGameType[] _playlist = Array.Empty<CasinoGameType>();
 
-    // Core / Risk / Clients / Logic
     private EconomySettings? _economy;
     private DealerLedger _ledger = new();
     private MoneyReport? _report;
@@ -60,7 +58,6 @@ public partial class FirstTable : PanelContainer
     private IRandom _rng = new SeededRandom(19);
     private IRandom _bets = new SeededRandom(~19);
 
-    // Active round state
     private CasinoGameType _activeGame = CasinoGameType.Blackjack;
     private BlackjackRound? _bjRound;
     private RouletteGame? _roulette;
@@ -84,7 +81,6 @@ public partial class FirstTable : PanelContainer
     private bool _roundActive;
     private bool _roundSettled;
 
-    // Feedback & UI state
     private IReadOnlyList<Settlement>? _lastBjPayouts;
     private decimal _lastRoundProfit;
     private Card? _peekedBottom;
@@ -138,7 +134,7 @@ public partial class FirstTable : PanelContainer
             input is not InputEventKey { Keycode: Key.Space } key)
             return;
 
-        // Own both press and release so the focused button cannot advance a second time.
+        // Перехоплюємо натискання й відпускання, щоб кнопка з фокусом не просунула гру вдруге.
         GetViewport().SetInputAsHandled();
         if (key.Pressed && !key.Echo && !_paused)
             Advance();

@@ -10,7 +10,7 @@ internal enum TableIcon
 
 internal static class TableIcons
 {
-    // The atlas stores one square per TableIcon in enum order.
+    // Плитки в table-icons.svg ідуть у порядку значень TableIcon.
     private const int Cell = 32;
 
     public static Texture2D Texture(TableIcon icon) => new AtlasTexture
@@ -33,7 +33,7 @@ internal static class TableIcons
 
     public static TextureRect View(TableIcon icon, Color color) => new()
     {
-        Texture = TableIcons.Texture(icon),
+        Texture = Texture(icon),
         CustomMinimumSize = new Vector2(24, 24),
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,

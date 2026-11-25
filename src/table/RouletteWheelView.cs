@@ -212,7 +212,6 @@ public partial class RouletteWheelView : Node2D
         if (_pocketInput is not null && _pocketInput.HasFocus())
             DrawArc(Vector2.Zero, 171, 0, Mathf.Tau, 92, new Color("efe6d088"), 1.5f, true);
 
-        // Magnet charge & heat rings
         if (_planning && _showTiming)
         {
             float center = (float)(_targetIndex * Math.Tau / 37 - Math.PI / 2 + _angle);
@@ -226,7 +225,6 @@ public partial class RouletteWheelView : Node2D
         DrawCircle(ball + new Vector2(2, 3), 7, new Color("12101a88"));
         DrawCircle(ball, 6, Cream);
 
-        // Top pointer
         Color pointer = _planning && _contact ? Cream : Gold;
         DrawLine(new Vector2(-8, -176), new Vector2(0, -160), pointer, 3, true);
         DrawLine(new Vector2(8, -176), new Vector2(0, -160), pointer, 3, true);

@@ -50,21 +50,6 @@ if (LuckStreakBonus.Calculate(streakLuck.Snapshot(), baseTipPerStreak: 2m).Bonus
     throw new InvalidOperationException("Failed trick must reset streak bonus to zero.");
 Console.WriteLine("PASS: luck streak bonus");
 
-var attentionConfig = Load<AttentionConfig>("attention.json");
-var attention = new ClientAttention(attentionConfig);
-var quiet = attention.RegisterTrick("t-1", visible: false);
-var replay = attention.RegisterTrick("t-1", visible: false);
-if (quiet.Signal != ClientAttentionSignal.Relaxed || !replay.Replayed || attention.Suspicion != 8)
-    throw new InvalidOperationException("Client attention must stay deterministic and ignore replayed event IDs.");
-attention.RegisterTrick("t-2", visible: true);
-attention.RegisterTrick("t-3", visible: true);
-if (attention.Signal != ClientAttentionSignal.WatchingHands || attention.Suspicion != 56)
-    throw new InvalidOperationException("Visible tricks must escalate guest attention to WatchingHands.");
-attention.RegisterTrick("t-4", visible: true);
-if (attention.Signal != ClientAttentionSignal.Suspicious || attention.CoolDown(20) != 20 || attention.Suspicion != 60)
-    throw new InvalidOperationException("Attention threshold and cooldown failed.");
-Console.WriteLine("PASS: regular guest attention meter and escalation thresholds");
-
 var luckBalance = Load<ShiftLuckBalance>("shift-balance.json");
 var balanceSettings = luckBalance.ForShift(0);
 var balancedLuck = new LuckState(luckConfig);

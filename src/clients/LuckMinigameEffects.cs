@@ -29,12 +29,14 @@ public static class LuckMinigameEffects
         LuckState luck,
         LuckTarget target,
         LuckGamesSettings settings,
-        IRandom random)
+        IRandom random,
+        int? guestSeat = null)
     {
         ArgumentNullException.ThrowIfNull(luck);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
         settings.Validate();
+        CheckTarget(luck, target, guestSeat);
 
         int r1 = CheckedRandom.Next(random, settings.SlotSymbolCount);
         int r2 = CheckedRandom.Next(random, settings.SlotSymbolCount);
@@ -58,9 +60,7 @@ public static class LuckMinigameEffects
             reason = "Казино-автомат: без збігу символів.";
         }
 
-        LuckSnapshot snapshot = target == LuckTarget.Dealer
-            ? luck.ApplyModifier(delta, 0, reason)
-            : luck.ApplyModifier(0, -delta, reason);
+        LuckSnapshot snapshot = Apply(luck, target, guestSeat, delta, reason);
         return new SlotSpinOutcome(r1, r2, r3, snapshot);
     }
 
@@ -69,21 +69,36 @@ public static class LuckMinigameEffects
         LuckTarget target,
         bool guessHeads,
         LuckGamesSettings settings,
-        IRandom random)
+        IRandom random,
+        int? guestSeat = null)
     {
         ArgumentNullException.ThrowIfNull(luck);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(random);
         settings.Validate();
+        CheckTarget(luck, target, guestSeat);
 
         bool heads = CheckedRandom.Next(random, 2) == 0;
         bool won = heads == guessHeads;
         int delta = won ? settings.CoinFlipWinDelta : -settings.CoinFlipLossPenalty;
         string reason = won ? "Підкидання монетки: вгадано сторону." : "Підкидання монетки: промах.";
 
-        LuckSnapshot snapshot = target == LuckTarget.Dealer
-            ? luck.ApplyModifier(delta, 0, reason)
-            : luck.ApplyModifier(0, -delta, reason);
+        LuckSnapshot snapshot = Apply(luck, target, guestSeat, delta, reason);
         return new CoinFlipOutcome(heads, guessHeads, won, snapshot);
     }
+
+    private static void CheckTarget(LuckState luck, LuckTarget target, int? guestSeat)
+    {
+        if (guestSeat is null)
+            return;
+        if (target != LuckTarget.Guests)
+            throw new ArgumentException("Only guest luck can target a seat.", nameof(guestSeat));
+        luck.LuckOfGuest(guestSeat.Value);
+    }
+
+    // Виграш гравця в автоматі чи монетці знижує удачу гостей: обраного гостя або всіх за столом.
+    private static LuckSnapshot Apply(LuckState luck, LuckTarget target, int? guestSeat, int delta, string reason) =>
+        target == LuckTarget.Dealer ? luck.ApplyModifier(delta, 0, reason)
+        : guestSeat is int seat ? luck.ApplyGuestModifier(seat, -delta, $"{reason} Гість {seat + 1}.")
+        : luck.ApplyModifier(0, -delta, reason);
 }

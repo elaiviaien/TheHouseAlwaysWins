@@ -91,7 +91,7 @@ public partial class FirstTable : PanelContainer
             _playlist = ShiftGamePlaylist.Generate(settings.RoundLimit, new SeededRandom(Seed ^ 0x5A));
             _timing = Read<TimingConfig>("table/config/timing.json");
             _economy = Read<EconomySettings>("core/config/economy.json");
-            _luck = new LuckState(Read<LuckConfig>("clients/config/luck.json"));
+            _luck = new LuckState(Read<LuckConfig>("clients/config/luck.json"), guestCount: settings.GuestCount);
             _guest = new RegularClient(Read<GuestSettings>("clients/config/regular-guest.json"));
             _risk = new RiskService(Read<RiskSettings>("risk/config/first-shift.json"));
             _bets = new SeededRandom(~Seed);
@@ -201,7 +201,9 @@ public partial class FirstTable : PanelContainer
             { CurrentRound: null } => $"Початок зміни · {tableName}",
             _ => $"Стіл: {tableName}"
         };
-        string luckText = _luck is null ? "" : $"    Удача круп'є {_luck.DealerLuck}/100 · Гості {_luck.ClientLuck}/100 (серія x{_luck.Multiplier})";
+        string luckText = _luck is null ? "" :
+            $"    Удача круп'є {_luck.DealerLuck}/100 (серія x{_luck.Multiplier})" +
+            string.Concat(_luck.GuestLuck.Select((luck, seat) => $" · Гість {seat + 1} {luck}/100"));
         _progress.Text = shift is null ? "Одна зміна за столами казино." :
             $"Раунди {shift.CompletedRounds}/{shift.Settings.RoundLimit}    Прибуток {shift.Profit:0.###}/{shift.Settings.ProfitTarget:0.###}    Гаманець {_ledger.Balance:0.##}" +
             $"\n{RiskSummary.FromService(_risk!).Headline}{luckText}" +

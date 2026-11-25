@@ -62,6 +62,26 @@ if (afterShift.DealerLuck != 61 || afterShift.ClientLuck != 44)
     throw new InvalidOperationException("Shift transition must preserve configured carryover percentage.");
 Console.WriteLine("PASS: multi-shift luck equilibrium and shift transition");
 
+var tableLuck = new LuckState(luckConfig, guestCount: 2);
+var seatFlip = LuckMinigameEffects.FlipCoin(tableLuck, LuckTarget.Guests, guessHeads: true, luckGames, new SeededRandom(13), guestSeat: 1);
+int flipDelta = seatFlip.Won ? -luckGames.CoinFlipWinDelta : luckGames.CoinFlipLossPenalty;
+Check.Equal(50, seatFlip.Luck.GuestLuck[0]);
+Check.Equal(50 + flipDelta, seatFlip.Luck.GuestLuck[1]);
+Check.True(seatFlip.Luck.LastReason.EndsWith("Гість 2."));
+var seatSpin = LuckMinigameEffects.SpinSlotMachine(tableLuck, LuckTarget.Guests, luckGames, new SeededRandom(5), guestSeat: 0);
+Check.True(seatSpin.Luck.GuestLuck[0] != 50 && seatSpin.Luck.GuestLuck[1] == 50 + flipDelta);
+Check.Throws<ArgumentException>(() => LuckMinigameEffects.FlipCoin(tableLuck, LuckTarget.Dealer, true, luckGames, new SeededRandom(1), guestSeat: 0));
+Check.Throws<ArgumentOutOfRangeException>(() => LuckMinigameEffects.SpinSlotMachine(tableLuck, LuckTarget.Guests, luckGames, new SeededRandom(1), guestSeat: 2));
+
+tableLuck.ApplyGuestModifiers(0, new[] { 70 - tableLuck.LuckOfGuest(0), 30 - tableLuck.LuckOfGuest(1) }, "Тестовий розкид удачі гостей.");
+var guestRound = ShiftBalanceRules.ApplyRoundEquilibrium(tableLuck, balanceSettings);
+Check.True(guestRound.GuestLuck.SequenceEqual(new[] { 62, 38 }));
+var guestShift = ShiftBalanceRules.ApplyShiftTransition(tableLuck, balanceSettings);
+Check.True(guestShift.GuestLuck.SequenceEqual(new[] { 56, 44 }));
+tableLuck.SeatGuests(3, "Тест: за стіл сів третій гість.");
+Check.True(tableLuck.GuestLuck.SequenceEqual(new[] { 56, 44, 50 }));
+Console.WriteLine("PASS: each guest keeps own luck through luck games, rounds and shifts");
+
 var simulation = Load<ShiftSimulationSettings>("simulation.json");
 var samplesA = ShiftGuestAnalytics.SimulateShifts(roster, luckConfig, luckBalance, simulation, new SeededRandom(77));
 var samplesB = ShiftGuestAnalytics.SimulateShifts(roster, luckConfig, luckBalance, simulation, new SeededRandom(77));

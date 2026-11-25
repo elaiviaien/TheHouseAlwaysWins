@@ -26,13 +26,15 @@ public static class ShiftBalanceRules
         settings.Validate();
 
         int dealerDelta = MoveToward(luck.DealerLuck, settings.EquilibriumLuck, settings.RoundDealerDecay);
-        int clientDelta = MoveToward(luck.ClientLuck, settings.EquilibriumLuck, settings.RoundClientRecovery);
-        if (dealerDelta == 0 && clientDelta == 0)
+        int[] guestDeltas = luck.GuestLuck
+            .Select(guest => MoveToward(guest, settings.EquilibriumLuck, settings.RoundClientRecovery))
+            .ToArray();
+        if (dealerDelta == 0 && guestDeltas.All(delta => delta == 0))
             return luck.Snapshot();
 
-        return luck.ApplyModifier(
+        return luck.ApplyGuestModifiers(
             dealerDelta,
-            clientDelta,
+            guestDeltas,
             "Між раундами удача частково повернулася до рівноваги.");
     }
 
@@ -42,16 +44,14 @@ public static class ShiftBalanceRules
         ArgumentNullException.ThrowIfNull(settings);
         settings.Validate();
 
-        int targetDealer = settings.EquilibriumLuck
-            + (luck.DealerLuck - settings.EquilibriumLuck) * settings.ShiftLuckCarryoverPercent / 100;
-        int targetClient = settings.EquilibriumLuck
-            + (luck.ClientLuck - settings.EquilibriumLuck) * settings.ShiftLuckCarryoverPercent / 100;
-
-        return luck.ApplyModifier(
-            targetDealer - luck.DealerLuck,
-            targetClient - luck.ClientLuck,
+        return luck.ApplyGuestModifiers(
+            Carry(luck.DealerLuck, settings) - luck.DealerLuck,
+            luck.GuestLuck.Select(guest => Carry(guest, settings) - guest).ToArray(),
             "Нова зміна вирівняла стартову удачу за столом.");
     }
+
+    private static int Carry(int luck, ShiftBalanceSettings settings) =>
+        settings.EquilibriumLuck + (luck - settings.EquilibriumLuck) * settings.ShiftLuckCarryoverPercent / 100;
 
     private static int MoveToward(int current, int target, int step)
     {

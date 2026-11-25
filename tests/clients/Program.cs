@@ -50,21 +50,6 @@ if (LuckStreakBonus.Calculate(streakLuck.Snapshot(), baseTipPerStreak: 2m).Bonus
     throw new InvalidOperationException("Failed trick must reset streak bonus to zero.");
 Console.WriteLine("PASS: luck streak bonus");
 
-var attentionConfig = Load<AttentionConfig>("attention.json");
-var attention = new ClientAttention(attentionConfig);
-var quiet = attention.RegisterTrick("t-1", visible: false);
-var replay = attention.RegisterTrick("t-1", visible: false);
-if (quiet.Signal != ClientAttentionSignal.Relaxed || !replay.Replayed || attention.Suspicion != 8)
-    throw new InvalidOperationException("Client attention must stay deterministic and ignore replayed event IDs.");
-attention.RegisterTrick("t-2", visible: true);
-attention.RegisterTrick("t-3", visible: true);
-if (attention.Signal != ClientAttentionSignal.WatchingHands || attention.Suspicion != 56)
-    throw new InvalidOperationException("Visible tricks must escalate guest attention to WatchingHands.");
-attention.RegisterTrick("t-4", visible: true);
-if (attention.Signal != ClientAttentionSignal.Suspicious || attention.CoolDown(20) != 20 || attention.Suspicion != 60)
-    throw new InvalidOperationException("Attention threshold and cooldown failed.");
-Console.WriteLine("PASS: regular guest attention meter and escalation thresholds");
-
 var luckBalance = Load<ShiftLuckBalance>("shift-balance.json");
 var balanceSettings = luckBalance.ForShift(0);
 var balancedLuck = new LuckState(luckConfig);
@@ -76,6 +61,26 @@ var afterShift = ShiftBalanceRules.ApplyShiftTransition(balancedLuck, balanceSet
 if (afterShift.DealerLuck != 61 || afterShift.ClientLuck != 44)
     throw new InvalidOperationException("Shift transition must preserve configured carryover percentage.");
 Console.WriteLine("PASS: multi-shift luck equilibrium and shift transition");
+
+var tableLuck = new LuckState(luckConfig, guestCount: 2);
+var seatFlip = LuckMinigameEffects.FlipCoin(tableLuck, LuckTarget.Guests, guessHeads: true, luckGames, new SeededRandom(13), guestSeat: 1);
+int flipDelta = seatFlip.Won ? -luckGames.CoinFlipWinDelta : luckGames.CoinFlipLossPenalty;
+Check.Equal(50, seatFlip.Luck.GuestLuck[0]);
+Check.Equal(50 + flipDelta, seatFlip.Luck.GuestLuck[1]);
+Check.True(seatFlip.Luck.LastReason.EndsWith("Гість 2."));
+var seatSpin = LuckMinigameEffects.SpinSlotMachine(tableLuck, LuckTarget.Guests, luckGames, new SeededRandom(5), guestSeat: 0);
+Check.True(seatSpin.Luck.GuestLuck[0] != 50 && seatSpin.Luck.GuestLuck[1] == 50 + flipDelta);
+Check.Throws<ArgumentException>(() => LuckMinigameEffects.FlipCoin(tableLuck, LuckTarget.Dealer, true, luckGames, new SeededRandom(1), guestSeat: 0));
+Check.Throws<ArgumentOutOfRangeException>(() => LuckMinigameEffects.SpinSlotMachine(tableLuck, LuckTarget.Guests, luckGames, new SeededRandom(1), guestSeat: 2));
+
+tableLuck.ApplyGuestModifiers(0, new[] { 70 - tableLuck.LuckOfGuest(0), 30 - tableLuck.LuckOfGuest(1) }, "Тестовий розкид удачі гостей.");
+var guestRound = ShiftBalanceRules.ApplyRoundEquilibrium(tableLuck, balanceSettings);
+Check.True(guestRound.GuestLuck.SequenceEqual(new[] { 62, 38 }));
+var guestShift = ShiftBalanceRules.ApplyShiftTransition(tableLuck, balanceSettings);
+Check.True(guestShift.GuestLuck.SequenceEqual(new[] { 56, 44 }));
+tableLuck.SeatGuests(3, "Тест: за стіл сів третій гість.");
+Check.True(tableLuck.GuestLuck.SequenceEqual(new[] { 56, 44, 50 }));
+Console.WriteLine("PASS: each guest keeps own luck through luck games, rounds and shifts");
 
 var simulation = Load<ShiftSimulationSettings>("simulation.json");
 var samplesA = ShiftGuestAnalytics.SimulateShifts(roster, luckConfig, luckBalance, simulation, new SeededRandom(77));

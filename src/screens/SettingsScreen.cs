@@ -21,11 +21,12 @@ public partial class SettingsScreen : PanelContainer
 
     public override void _Ready()
     {
+        NoirTheme.StyleFullScreen(this, 28);
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 10);
+        box.AddThemeConstantOverride("separation", 12);
         AddChild(box);
 
-        box.AddChild(new Label { Text = "Налаштування" });
+        box.AddChild(NoirTheme.Heading("Налаштування", 26));
 
         var extended = new CheckButton { Text = "Допомога з точними діями (розширені таймінги)", ButtonPressed = _current.ExtendedTiming };
         extended.Toggled += on => Apply(_current with { ExtendedTiming = on });

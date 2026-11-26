@@ -1,0 +1,302 @@
+using System.Text.Json;
+using Godot;
+using House.Core;
+using House.Screens.Logic;
+using House.Table;
+using House.Table.Logic;
+
+namespace House.Screens;
+
+public partial class GameRoot : Control
+{
+    private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
+
+    private AudioController _audio = null!;
+    private Control _screenHost = null!;
+    private SettingsConfig _settingsConfig = null!;
+    private SettingsStore _settingsStore = null!;
+    private PlayerSettings _playerSettings = null!;
+    private string _checkpointPath = "";
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+
+        _audio = new AudioController();
+        AddChild(_audio);
+
+        _screenHost = new Control();
+        _screenHost.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(_screenHost);
+
+        _settingsConfig = ReadJson<SettingsConfig>("res://src/screens/config/settings.json");
+        _settingsConfig.Validate();
+
+        string userDir = ProjectSettings.GlobalizePath("user://");
+        _settingsStore = new SettingsStore(Path.Combine(userDir, "settings.json"));
+        _checkpointPath = Path.Combine(userDir, "checkpoint.json");
+
+        try
+        {
+            _playerSettings = _settingsStore.Load(_settingsConfig) ?? _settingsConfig.Defaults;
+        }
+        catch
+        {
+            _playerSettings = _settingsConfig.Defaults;
+        }
+
+        ApplySettings(_playerSettings);
+
+        bool smoke = OS.GetCmdlineUserArgs().Contains("--smoke-test")
+            || OS.GetCmdlineArgs().Contains("--smoke-test")
+            || System.Environment.GetEnvironmentVariable("HOUSE_SMOKE_TEST") == "1";
+
+        if (smoke)
+        {
+            CallDeferred(nameof(RunAutomatedSmoke));
+            return;
+        }
+
+        ShowMainMenu();
+    }
+
+    private void ApplySettings(PlayerSettings settings)
+    {
+        _playerSettings = settings;
+        _audio.ApplySettings(settings);
+    }
+
+    private void SetScreen(Control screen)
+    {
+        foreach (Node child in _screenHost.GetChildren())
+            child.QueueFree();
+        screen.SetAnchorsPreset(LayoutPreset.FullRect);
+        _screenHost.AddChild(screen);
+    }
+
+    private bool HasCheckpoint() => File.Exists(_checkpointPath);
+
+    private ShiftCheckpoint? LoadCheckpoint()
+    {
+        if (!File.Exists(_checkpointPath))
+            return null;
+        return ShiftCheckpointStore.Deserialize(File.ReadAllText(_checkpointPath));
+    }
+
+    private void SaveCheckpoint(ShiftCheckpoint cp)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_checkpointPath)!);
+        File.WriteAllText(_checkpointPath, ShiftCheckpointStore.Serialize(cp));
+    }
+
+    private void ShowMainMenu()
+    {
+        var menu = new MainMenuScreen(HasCheckpoint());
+        menu.StartShiftRequested += () =>
+        {
+            if (File.Exists(_checkpointPath))
+                File.Delete(_checkpointPath);
+            ShowTable(checkpoint: null, practiceMode: null);
+        };
+        menu.ContinueShiftRequested += () => ShowTable(LoadCheckpoint(), practiceMode: null);
+        menu.TutorialRequested += ShowTutorial;
+        menu.GuideRequested += ShowGuide;
+        menu.MinigamesRequested += ShowCatalog;
+        menu.SettingsRequested += ShowSettings;
+        menu.QuitRequested += () => GetTree().Quit();
+        SetScreen(menu);
+    }
+
+    private void ShowTutorial()
+    {
+        var cfg = ReadJson<TutorialConfig>("res://src/screens/config/tutorial.json");
+        var tutorial = new TutorialScreen(cfg);
+        tutorial.StartShiftRequested += () => ShowTable(checkpoint: null, practiceMode: null);
+        tutorial.Closed += ShowMainMenu;
+        SetScreen(tutorial);
+    }
+
+    private void ShowGuide()
+    {
+        var cfg = ReadJson<FirstGameGuideConfig>("res://src/screens/config/first-game-guide.json");
+        var guide = new FirstGameGuideScreen(cfg);
+        guide.Closed += ShowMainMenu;
+        SetScreen(guide);
+    }
+
+    private void ShowCatalog()
+    {
+        var entries = ReadJson<List<MinigameCatalogEntry>>("res://src/screens/config/minigames.json");
+        var catalog = new MinigameCatalogScreen(entries);
+        catalog.MinigameSelected += LaunchFromCatalog;
+        catalog.Closed += ShowMainMenu;
+        SetScreen(catalog);
+    }
+
+    private void ShowSettings()
+    {
+        var settings = new SettingsScreen(_settingsConfig, _settingsStore, _playerSettings);
+        settings.SettingsApplied += ApplySettings;
+        settings.Closed += ShowMainMenu;
+        SetScreen(settings);
+    }
+
+    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode)
+    {
+        PackedScene scene = ResourceLoader.Load<PackedScene>("res://src/table/FirstTable.tscn");
+        var table = scene.Instantiate<FirstTable>();
+        table.ExtendedTiming = _playerSettings.ExtendedTiming;
+        table.PracticeTableMode = practiceMode;
+        table.ExitToMenuRequested += () =>
+        {
+            if (practiceMode is not null)
+                ShowCatalog();
+            else
+                ShowMainMenu();
+        };
+        table.CheckpointSaved += SaveCheckpoint;
+        table.SfxRequested += sfx => _audio.PlaySfx(sfx);
+        SetScreen(table);
+
+        if (checkpoint is not null)
+            table.RestoreCheckpoint(checkpoint);
+        else
+            table.StartNewCampaign(0);
+
+        return table;
+    }
+
+    private void LaunchFromCatalog(string id)
+    {
+        switch (id)
+        {
+            case "cards":
+                ShowTable(null, CasinoGameType.Blackjack);
+                break;
+            case "wheel":
+                ShowTable(null, CasinoGameType.Roulette);
+                break;
+            case "dice":
+                ShowTable(null, CasinoGameType.Dice);
+                break;
+            case "deck":
+            {
+                var overlay = new DeckCheckOverlay(_playerSettings.ExtendedTiming);
+                overlay.Closed += ShowCatalog;
+                overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
+                SetScreen(overlay);
+                break;
+            }
+            case "coins":
+            {
+                var overlay = new CoinFlickOverlay();
+                overlay.Closed += ShowCatalog;
+                overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
+                SetScreen(overlay);
+                break;
+            }
+            case "micro-Hold":
+                LaunchMicro(MicroInput.Hold, "Ритм руху");
+                break;
+            case "micro-Memory":
+                LaunchMicro(MicroInput.Memory, "Пам'ять карт");
+                break;
+            case "micro-Track":
+                LaunchMicro(MicroInput.Track, "Стеження за картою");
+                break;
+            case "micro-Search":
+                LaunchMicro(MicroInput.Search, "Змінена ставка");
+                break;
+            case "micro-Trace":
+                LaunchMicro(MicroInput.Trace, "Точний слід");
+                break;
+            default:
+                ShowCatalog();
+                break;
+        }
+    }
+
+    private void LaunchMicro(MicroInput input, string title)
+    {
+        var overlay = new MicroChallengeOverlay(input, title);
+        overlay.Closed += ShowCatalog;
+        overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
+        SetScreen(overlay);
+    }
+
+    private void RunAutomatedSmoke()
+    {
+        try
+        {
+            GD.Print("SMOKE: Starting end-to-end Godot verification...");
+
+            ShowMainMenu();
+            GD.Print("SMOKE: PASS MainMenuScreen");
+
+            ShowTutorial();
+            GD.Print("SMOKE: PASS TutorialScreen");
+
+            ShowGuide();
+            GD.Print("SMOKE: PASS FirstGameGuideScreen");
+
+            ShowCatalog();
+            GD.Print("SMOKE: PASS MinigameCatalogScreen");
+
+            ShowSettings();
+            GD.Print("SMOKE: PASS SettingsScreen");
+
+            foreach (string id in new[] { "deck", "coins", "micro-Hold", "micro-Memory", "micro-Track", "micro-Search", "micro-Trace" })
+            {
+                LaunchFromCatalog(id);
+                GD.Print($"SMOKE: PASS Catalog minigame '{id}'");
+            }
+
+            // Play through all 3 shifts (rotating Blackjack, Roulette, Dice)
+            FirstTable table = ShowTable(null, null);
+            var seenGames = new HashSet<CasinoGameType>();
+            int safety = 0;
+            for (int expectedShift = 0; expectedShift < 3; expectedShift++)
+            {
+                if (table.CurrentShiftIndex != expectedShift)
+                    throw new InvalidOperationException($"Expected shift {expectedShift}, got {table.CurrentShiftIndex}.");
+
+                while (!table.IsShiftFinished && safety++ < 400)
+                {
+                    seenGames.Add(table.ActiveGame);
+                    table.Advance();
+                }
+                if (!table.IsShiftFinished)
+                    throw new InvalidOperationException($"Shift {expectedShift} did not finish within step limit.");
+                GD.Print($"SMOKE: PASS Shift {expectedShift + 1}/3 completed ({table.CompletedRounds} rounds)");
+
+                if (expectedShift < 2)
+                    table.Advance(); // advance to next shift
+            }
+
+            if (seenGames.Count < 3)
+                throw new InvalidOperationException($"Expected all 3 tables (Blackjack, Roulette, Dice), saw only {seenGames.Count}.");
+            GD.Print("SMOKE: PASS All 3 tables (Blackjack, Roulette, Dice) played across 3 shifts");
+
+            // Verify checkpoint save & restore
+            ShiftCheckpoint? saved = LoadCheckpoint();
+            if (saved is null)
+                throw new InvalidOperationException("Expected checkpoint to be saved after shift.");
+            FirstTable restored = ShowTable(saved, null);
+            restored.TogglePause();
+            restored.TogglePause();
+            GD.Print("SMOKE: PASS Checkpoint restore & pause toggle");
+
+            GD.Print("SMOKE: ALL CHECKS PASSED");
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PushError($"SMOKE FAILED: {ex}");
+            GetTree().Quit(1);
+        }
+    }
+
+    private static T ReadJson<T>(string resPath) where T : class =>
+        JsonSerializer.Deserialize<T>(Godot.FileAccess.GetFileAsString(resPath), JsonOpts)
+        ?? throw new InvalidOperationException($"Failed to read JSON: {resPath}");
+}

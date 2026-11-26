@@ -18,6 +18,8 @@ public partial class DeckCheckOverlay : PanelContainer
     private ProgressBar _timerBar = null!;
     private Control _fanStage = null!;
     private HBoxContainer _optionsBox = null!;
+    private Button _pauseButton = null!;
+    private Button _retryButton = null!;
     private bool _paused;
 
     public event Action? Closed;
@@ -55,7 +57,8 @@ public partial class DeckCheckOverlay : PanelContainer
         _timerBar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         root.AddChild(_timerBar);
 
-        _fanStage = new Control { CustomMinimumSize = new Vector2(980, 220), SizeFlagsVertical = SizeFlags.ExpandFill };
+        _fanStage = new Control { CustomMinimumSize = new Vector2(0, 180), SizeFlagsVertical = SizeFlags.ExpandFill };
+        _fanStage.Resized += LayoutFan;
         root.AddChild(_fanStage);
 
         _optionsBox = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -64,14 +67,14 @@ public partial class DeckCheckOverlay : PanelContainer
 
         var nav = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         nav.AddThemeConstantOverride("separation", 12);
-        var retry = NoirTheme.StylePrimary(new Button { Text = "Ще раз", CustomMinimumSize = new Vector2(150, 44) }, 16);
-        retry.Pressed += () => { _seed += 7; StartNew(); };
-        var pauseBtn = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(130, 44) });
-        pauseBtn.Pressed += () => { _paused = !_paused; _check.Paused = _paused; Render(); };
+        _retryButton = NoirTheme.StylePrimary(new Button { Text = "Ще раз", CustomMinimumSize = new Vector2(150, 44) }, 16);
+        _retryButton.Pressed += () => { _seed += 7; StartNew(); };
+        _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(140, 44) });
+        _pauseButton.Pressed += TogglePause;
         var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(150, 44) });
         back.Pressed += () => Closed?.Invoke();
-        nav.AddChild(retry);
-        nav.AddChild(pauseBtn);
+        nav.AddChild(_retryButton);
+        nav.AddChild(_pauseButton);
         nav.AddChild(back);
         root.AddChild(nav);
 
@@ -92,11 +95,16 @@ public partial class DeckCheckOverlay : PanelContainer
     {
         if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
-            _paused = !_paused;
-            _check.Paused = _paused;
-            Render();
+            TogglePause();
             GetViewport().SetInputAsHandled();
         }
+    }
+
+    private void TogglePause()
+    {
+        _paused = !_paused;
+        _check.Paused = _paused;
+        Render();
     }
 
     private void StartNew()
@@ -107,37 +115,75 @@ public partial class DeckCheckOverlay : PanelContainer
         _paused = false;
         SfxRequested?.Invoke("deck");
         RebuildFanCards();
+        BuildAnswers();
         Render();
     }
 
     private void RebuildFanCards()
     {
         foreach (Node child in _fanStage.GetChildren())
+        {
+            _fanStage.RemoveChild(child);
             child.QueueFree();
+        }
 
-        int count = _check.Spread.Count;
-        float spacing = 74f;
-        float startX = (980f - (count - 1) * spacing - 78f) * 0.5f;
+        foreach (CardRank rank in _check.Spread)
+            _fanStage.AddChild(new CardView(new Card(rank, _check.Suit)));
+        LayoutFan();
+    }
+
+    private void LayoutFan()
+    {
+        int count = _fanStage.GetChildCount();
+        if (count == 0)
+            return;
+
+        float width = _fanStage.GetChild<CardView>(0).CustomMinimumSize.X;
+        float spacing = Math.Clamp((_fanStage.Size.X - width) / Math.Max(count - 1, 1), 0f, width + 4f);
+        float startX = (_fanStage.Size.X - (count - 1) * spacing - width) / 2;
         for (int i = 0; i < count; i++)
         {
-            var cardView = new CardView(new Card(_check.Spread[i], _check.Suit));
-            float arch = (float)Math.Abs(i - (count - 1) / 2.0) * 4.5f;
-            cardView.Position = new Vector2(startX + i * spacing, 38f + arch);
-            _fanStage.AddChild(cardView);
+            var card = _fanStage.GetChild<CardView>(i);
+            float arch = Math.Abs(i - (count - 1) / 2f) * 3f;
+            card.Position = new Vector2(startX + i * spacing, (_fanStage.Size.Y - card.CustomMinimumSize.Y) / 2 - 8 + arch);
+        }
+    }
+
+    private void BuildAnswers()
+    {
+        foreach (Node child in _optionsBox.GetChildren())
+        {
+            _optionsBox.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        for (int i = 0; i < _check.Options.Count; i++)
+        {
+            int choice = i;
+            var button = NoirTheme.StylePrimary(new Button
+            {
+                Text = RankText(_check.Options[i]) + SuitText(_check.Suit),
+                CustomMinimumSize = new Vector2(120, 54)
+            }, 20);
+            button.Pressed += () =>
+            {
+                if (_paused || _check.State != DeckSpreadState.Choose)
+                    return;
+                _check.Choose(choice);
+                SfxRequested?.Invoke(_check.State == DeckSpreadState.Correct ? "success" : "warning");
+                Render();
+                _retryButton.GrabFocus();
+            };
+            _optionsBox.AddChild(button);
         }
     }
 
     private void Render()
     {
-        string suit = _check.Suit switch
-        {
-            CardSuit.Clubs => "♣",
-            CardSuit.Diamonds => "♦",
-            CardSuit.Hearts => "♥",
-            _ => "♠"
-        };
-
+        string suit = SuitText(_check.Suit);
         double totalPreview = _config.PreviewSeconds + (_extended ? _config.ExtendedBonus : 0);
+        _pauseButton.Text = _paused ? "Продовжити" : "Пауза";
+        _timerBar.Visible = _check.State == DeckSpreadState.Preview;
         _timerBar.Value = _check.State == DeckSpreadState.Preview
             ? (_check.PreviewRemaining / Math.Max(0.1, totalPreview)) * 100.0
             : 0;
@@ -153,35 +199,26 @@ public partial class DeckCheckOverlay : PanelContainer
                 _ => "Вправу скасовано."
             };
 
-        foreach (Node child in _fanStage.GetChildren())
+        for (int i = 0; i < _fanStage.GetChildCount(); i++)
         {
-            if (child is CardView cv)
-                cv.Modulate = _check.SpreadVisible ? Colors.White : new Color(1, 1, 1, 0.14f);
+            var card = _fanStage.GetChild<CardView>(i);
+            card.SetFace(!_paused && _check.SpreadVisible ? new Card(_check.Spread[i], _check.Suit) : null);
         }
 
-        foreach (Node child in _optionsBox.GetChildren())
-            child.QueueFree();
-
-        if (_check.State == DeckSpreadState.Choose && !_paused)
-        {
-            for (int i = 0; i < _check.Options.Count; i++)
-            {
-                int idx = i;
-                var btn = NoirTheme.StylePrimary(new Button
-                {
-                    Text = $"{RankText(_check.Options[i])}{suit}",
-                    CustomMinimumSize = new Vector2(120, 54)
-                }, 20);
-                btn.Pressed += () =>
-                {
-                    _check.Choose(idx);
-                    SfxRequested?.Invoke(_check.State == DeckSpreadState.Correct ? "success" : "warning");
-                    Render();
-                };
-                _optionsBox.AddChild(btn);
-            }
-        }
+        bool answering = !_paused && _check.State == DeckSpreadState.Choose;
+        bool focusAnswer = answering && !_optionsBox.Visible;
+        _optionsBox.Visible = answering;
+        if (focusAnswer)
+            _optionsBox.GetChild<Button>(0).GrabFocus();
     }
+
+    private static string SuitText(CardSuit suit) => suit switch
+    {
+        CardSuit.Clubs => "♣",
+        CardSuit.Diamonds => "♦",
+        CardSuit.Hearts => "♥",
+        _ => "♠"
+    };
 
     private static string RankText(CardRank rank) => rank switch
     {

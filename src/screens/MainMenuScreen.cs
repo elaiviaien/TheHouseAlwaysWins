@@ -13,7 +13,6 @@ public partial class MainMenuScreen : PanelContainer
     public event Action? QuitRequested;
 
     private bool _hasCheckpoint;
-    private Button _startButton = null!;
     private ConfirmationDialog? _confirmOverwrite;
 
     public MainMenuScreen() : this(false) { }
@@ -54,10 +53,10 @@ public partial class MainMenuScreen : PanelContainer
         box.AddChild(NoirTheme.Heading("The House Always Wins", 32));
         box.AddChild(NoirTheme.Body("Нуарна зміна круп'є: блекджек, рулетка, кості, трюки й удача.", 15, NoirTheme.Muted));
 
-        _startButton = AddAction(box, "Нова гра", OnNewGamePressed, primary: true);
-
-        if (_hasCheckpoint)
-            AddAction(box, "Продовжити зміну", () => ContinueShiftRequested?.Invoke(), accent: true);
+        Button? continueButton = _hasCheckpoint
+            ? AddAction(box, "Продовжити зміну", () => ContinueShiftRequested?.Invoke(), primary: true)
+            : null;
+        Button startButton = AddAction(box, "Нова гра", OnNewGamePressed, primary: !_hasCheckpoint);
 
         AddAction(box, "Навчання", () => TutorialRequested?.Invoke());
         AddAction(box, "Як грати", () => GuideRequested?.Invoke());
@@ -75,7 +74,7 @@ public partial class MainMenuScreen : PanelContainer
         _confirmOverwrite.Confirmed += () => StartShiftRequested?.Invoke();
         AddChild(_confirmOverwrite);
 
-        _startButton.GrabFocus();
+        (continueButton ?? startButton).GrabFocus();
     }
 
     private void OnNewGamePressed()
@@ -86,13 +85,11 @@ public partial class MainMenuScreen : PanelContainer
             StartShiftRequested?.Invoke();
     }
 
-    private static Button AddAction(VBoxContainer parent, string text, Action callback, bool primary = false, bool accent = false)
+    private static Button AddAction(VBoxContainer parent, string text, Action callback, bool primary = false)
     {
         var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, primary ? 50 : 44) };
         if (primary)
             NoirTheme.StylePrimary(button, 18);
-        else if (accent)
-            NoirTheme.StyleAccent(button, 16);
         else
             NoirTheme.StyleSecondary(button, 16);
         button.Pressed += callback;

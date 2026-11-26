@@ -51,6 +51,16 @@ public partial class GameRoot : Control
             || OS.GetCmdlineArgs().Contains("--smoke-test")
             || System.Environment.GetEnvironmentVariable("HOUSE_SMOKE_TEST") == "1";
 
+        bool capture = OS.GetCmdlineUserArgs().Contains("--capture-screens")
+            || OS.GetCmdlineArgs().Contains("--capture-screens")
+            || System.Environment.GetEnvironmentVariable("HOUSE_CAPTURE_SCREENS") == "1";
+
+        if (capture)
+        {
+            CallDeferred(nameof(RunScreenCapture));
+            return;
+        }
+
         if (smoke)
         {
             CallDeferred(nameof(RunAutomatedSmoke));
@@ -222,6 +232,70 @@ public partial class GameRoot : Control
         overlay.Closed += ShowCatalog;
         overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
         SetScreen(overlay);
+    }
+
+    private async void RunScreenCapture()
+    {
+        try
+        {
+            string outDir = System.Environment.GetEnvironmentVariable("HOUSE_CAPTURE_DIR")
+                ?? ProjectSettings.GlobalizePath("user://captures");
+            Directory.CreateDirectory(outDir);
+
+            async Task Snap(string name, double waitSec = 0.25)
+            {
+                await ToSignal(GetTree().CreateTimer(waitSec), SceneTreeTimer.SignalName.Timeout);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                string file = Path.Combine(outDir, name + ".png");
+                GetViewport().GetTexture().GetImage().SavePng(file);
+                GD.Print("CAPTURED: " + file);
+            }
+
+            ShowMainMenu();
+            await Snap("01-menu");
+
+            ShowTutorial();
+            await Snap("02-tutorial");
+
+            ShowGuide();
+            await Snap("03-guide");
+
+            ShowCatalog();
+            await Snap("04-catalog");
+
+            ShowSettings();
+            await Snap("05-settings");
+
+            FirstTable bj = ShowTable(null, CasinoGameType.Blackjack);
+            bj.Advance(); // start round + bets
+            bj.Advance(); // deal cards
+            await Snap("06-blackjack", 0.45);
+
+            FirstTable wheel = ShowTable(null, CasinoGameType.Roulette);
+            wheel.Advance(); // start roulette round
+            await Snap("07-roulette", 0.35);
+
+            FirstTable dice = ShowTable(null, CasinoGameType.Dice);
+            dice.Advance(); // start dice round
+            await Snap("08-dice", 0.35);
+
+            LaunchFromCatalog("coins");
+            await Snap("09-coin-flick", 0.3);
+
+            LaunchFromCatalog("deck");
+            await Snap("10-deck-check", 0.3);
+
+            LaunchFromCatalog("micro-Hold");
+            await Snap("11-micro-hold", 0.3);
+
+            GD.Print("CAPTURE COMPLETE");
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PushError($"CAPTURE FAILED: {ex}");
+            GetTree().Quit(1);
+        }
     }
 
     private void RunAutomatedSmoke()

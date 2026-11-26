@@ -79,7 +79,10 @@ public partial class GameRoot : Control
     private void SetScreen(Control screen)
     {
         foreach (Node child in _screenHost.GetChildren())
+        {
+            _screenHost.RemoveChild(child);
             child.QueueFree();
+        }
         screen.SetAnchorsPreset(LayoutPreset.FullRect);
         _screenHost.AddChild(screen);
     }
@@ -113,8 +116,19 @@ public partial class GameRoot : Control
         menu.GuideRequested += ShowGuide;
         menu.MinigamesRequested += ShowCatalog;
         menu.SettingsRequested += ShowSettings;
-        menu.QuitRequested += () => GetTree().Quit();
+        menu.QuitRequested += QuitFromMenu;
         SetScreen(menu);
+    }
+
+    private async void QuitFromMenu() => await QuitAfterAudioStops(0);
+
+    private async Task QuitAfterAudioStops(int exitCode)
+    {
+        _audio.StopPlayback();
+        SceneTree tree = GetTree();
+        // Дайте аудіомікшеру завершити обробку зупинених потоків.
+        await ToSignal(tree.CreateTimer(0.05), SceneTreeTimer.SignalName.Timeout);
+        tree.Quit(exitCode);
     }
 
     private void ShowTutorial()
@@ -151,7 +165,7 @@ public partial class GameRoot : Control
         SetScreen(settings);
     }
 
-    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode)
+    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode, bool saveProgress = true)
     {
         PackedScene scene = ResourceLoader.Load<PackedScene>("res://src/table/FirstTable.tscn");
         var table = scene.Instantiate<FirstTable>();

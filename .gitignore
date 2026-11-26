@@ -21,3 +21,6 @@ obj/
 build/
 *.user
 
+*.uid
+*.import
+

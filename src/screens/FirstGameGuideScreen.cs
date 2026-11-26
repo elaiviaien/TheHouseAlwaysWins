@@ -9,10 +9,13 @@ public partial class FirstGameGuideScreen : PanelContainer
     private int _index;
     private Label _title = null!;
     private Label _lead = null!;
-    private Label _cards = null!;
+    private VBoxContainer _cardsBox = null!;
     private Label _takeaway = null!;
     private Button _prev = null!;
     private Button _next = null!;
+    private PanelContainer _zoomOverlay = null!;
+    private TextureRect _zoomTexture = null!;
+    private Label _zoomCaption = null!;
 
     public event Action? Closed;
 
@@ -24,33 +27,82 @@ public partial class FirstGameGuideScreen : PanelContainer
 
     public override void _Ready()
     {
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 10);
-        AddChild(box);
+        NoirTheme.StyleFullScreen(this, 24);
 
-        _title = new Label();
-        _lead = new Label();
-        _cards = new Label();
-        _takeaway = new Label();
-        box.AddChild(_title);
-        box.AddChild(_lead);
-        box.AddChild(_cards);
-        box.AddChild(_takeaway);
+        var root = new VBoxContainer();
+        root.AddThemeConstantOverride("separation", 12);
+        AddChild(root);
+
+        var toc = new HBoxContainer();
+        toc.AddThemeConstantOverride("separation", 6);
+        for (int i = 0; i < _guide.Lessons.Length; i++)
+        {
+            int idx = i;
+            var tab = new Button { Text = $"{i + 1}. {_guide.Lessons[i].Title}" };
+            tab.Pressed += () => { _index = idx; Render(); };
+            toc.AddChild(tab);
+        }
+        var tocScroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 42), VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        tocScroll.AddChild(toc);
+        root.AddChild(tocScroll);
+
+        _title = NoirTheme.Heading("", 24);
+        _lead = NoirTheme.Body("", 16, NoirTheme.Muted);
+        root.AddChild(_title);
+        root.AddChild(_lead);
+
+        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        _cardsBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _cardsBox.AddThemeConstantOverride("separation", 10);
+        scroll.AddChild(_cardsBox);
+        root.AddChild(scroll);
+
+        _takeaway = NoirTheme.Body("", 15, NoirTheme.Gold);
+        root.AddChild(_takeaway);
 
         var nav = new HBoxContainer();
-        _prev = new Button { Text = "Назад" };
-        _next = new Button { Text = "Далі" };
-        var close = new Button { Text = "Закрити" };
+        nav.AddThemeConstantOverride("separation", 10);
+        _prev = new Button { Text = "Назад", CustomMinimumSize = new Vector2(120, 40) };
+        _next = new Button { Text = "Далі", CustomMinimumSize = new Vector2(120, 40) };
+        var close = new Button { Text = "До меню", CustomMinimumSize = new Vector2(120, 40) };
         _prev.Pressed += () => { _index = Math.Max(0, _index - 1); Render(); };
         _next.Pressed += () => { _index = Math.Min(_guide.Lessons.Length - 1, _index + 1); Render(); };
         close.Pressed += () => Closed?.Invoke();
         nav.AddChild(_prev);
         nav.AddChild(_next);
         nav.AddChild(close);
-        box.AddChild(nav);
+        root.AddChild(nav);
 
+        BuildZoomOverlay();
         Render();
         _next.GrabFocus();
+    }
+
+    private void BuildZoomOverlay()
+    {
+        _zoomOverlay = new PanelContainer { Visible = false };
+        _zoomOverlay.SetAnchorsPreset(LayoutPreset.FullRect);
+        _zoomOverlay.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color(0.02f, 0.03f, 0.03f, 0.94f), 28));
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 12);
+        _zoomOverlay.AddChild(box);
+
+        _zoomCaption = NoirTheme.Heading("", 20);
+        box.AddChild(_zoomCaption);
+
+        _zoomTexture = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        box.AddChild(_zoomTexture);
+
+        var closeZoom = new Button { Text = "Закрити збільшення", CustomMinimumSize = new Vector2(200, 42) };
+        closeZoom.Pressed += () => _zoomOverlay.Visible = false;
+        box.AddChild(closeZoom);
+        AddChild(_zoomOverlay);
     }
 
     private void Render()
@@ -58,8 +110,52 @@ public partial class FirstGameGuideScreen : PanelContainer
         GuideLesson lesson = _guide.Lessons[_index];
         _title.Text = $"{_index + 1}/{_guide.Lessons.Length} · {lesson.Title}";
         _lead.Text = lesson.Lead;
-        _cards.Text = string.Join("\n\n", lesson.Cards.Select(c => $"{c.Title}: {c.Body}"));
-        _takeaway.Text = lesson.Takeaway;
+        _takeaway.Text = $"Головне: {lesson.Takeaway}";
+
+        foreach (Node child in _cardsBox.GetChildren())
+            child.QueueFree();
+
+        foreach (GuideCard card in lesson.Cards)
+        {
+            var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            panel.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(NoirTheme.CardBg, 14));
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 14);
+            panel.AddChild(row);
+
+            Texture2D? tex = NoirTheme.LoadTexture(card.Image);
+            if (tex is not null)
+            {
+                var thumb = new TextureRect
+                {
+                    Texture = tex,
+                    CustomMinimumSize = new Vector2(180, 110),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
+                };
+                var imgCol = new VBoxContainer();
+                imgCol.AddChild(thumb);
+                var zoomBtn = new Button { Text = "Збільшити" };
+                string caption = card.Title;
+                zoomBtn.Pressed += () =>
+                {
+                    _zoomTexture.Texture = tex;
+                    _zoomCaption.Text = caption;
+                    _zoomOverlay.Visible = true;
+                };
+                imgCol.AddChild(zoomBtn);
+                row.AddChild(imgCol);
+            }
+
+            var textCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            textCol.AddThemeConstantOverride("separation", 6);
+            textCol.AddChild(NoirTheme.Heading(card.Title, 18));
+            textCol.AddChild(NoirTheme.Body(card.Body, 15));
+            row.AddChild(textCol);
+
+            _cardsBox.AddChild(panel);
+        }
+
         _prev.Disabled = _index == 0;
         _next.Disabled = _index >= _guide.Lessons.Length - 1;
     }

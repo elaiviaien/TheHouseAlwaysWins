@@ -66,7 +66,7 @@ public partial class SettingsScreen : PanelContainer
         effects.ValueChanged += value => Apply(_current with { EffectsVolume = value });
         box.AddChild(effects);
 
-        var back = NoirTheme.StylePrimary(new Button { Text = "Зберегти і повернутися", CustomMinimumSize = new Vector2(0, 46) }, 16);
+        var back = NoirTheme.StylePrimary(new Button { Text = "Назад", CustomMinimumSize = new Vector2(0, 46) }, 16);
         back.Pressed += () => Closed?.Invoke();
         box.AddChild(back);
         extended.GrabFocus();

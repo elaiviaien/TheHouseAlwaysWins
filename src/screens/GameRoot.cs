@@ -79,7 +79,10 @@ public partial class GameRoot : Control
     private void SetScreen(Control screen)
     {
         foreach (Node child in _screenHost.GetChildren())
+        {
+            _screenHost.RemoveChild(child);
             child.QueueFree();
+        }
         screen.SetAnchorsPreset(LayoutPreset.FullRect);
         _screenHost.AddChild(screen);
     }
@@ -113,8 +116,19 @@ public partial class GameRoot : Control
         menu.GuideRequested += ShowGuide;
         menu.MinigamesRequested += ShowCatalog;
         menu.SettingsRequested += ShowSettings;
-        menu.QuitRequested += () => GetTree().Quit();
+        menu.QuitRequested += QuitFromMenu;
         SetScreen(menu);
+    }
+
+    private async void QuitFromMenu() => await QuitAfterAudioStops(0);
+
+    private async Task QuitAfterAudioStops(int exitCode)
+    {
+        _audio.StopPlayback();
+        SceneTree tree = GetTree();
+        // Дайте аудіомікшеру завершити обробку зупинених потоків.
+        await ToSignal(tree.CreateTimer(0.05), SceneTreeTimer.SignalName.Timeout);
+        tree.Quit(exitCode);
     }
 
     private void ShowTutorial()
@@ -151,7 +165,7 @@ public partial class GameRoot : Control
         SetScreen(settings);
     }
 
-    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode)
+    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode, bool saveProgress = true)
     {
         PackedScene scene = ResourceLoader.Load<PackedScene>("res://src/table/FirstTable.tscn");
         var table = scene.Instantiate<FirstTable>();
@@ -164,7 +178,8 @@ public partial class GameRoot : Control
             else
                 ShowMainMenu();
         };
-        table.CheckpointSaved += SaveCheckpoint;
+        if (practiceMode is null && saveProgress)
+            table.CheckpointSaved += SaveCheckpoint;
         table.SfxRequested += sfx => _audio.PlaySfx(sfx);
         SetScreen(table);
 
@@ -247,7 +262,9 @@ public partial class GameRoot : Control
                 await ToSignal(GetTree().CreateTimer(waitSec), SceneTreeTimer.SignalName.Timeout);
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 string file = Path.Combine(outDir, name + ".png");
-                GetViewport().GetTexture().GetImage().SavePng(file);
+                Error error = GetViewport().GetTexture().GetImage().SavePng(file);
+                if (error != Error.Ok)
+                    throw new IOException($"Could not write {file}: {error}.");
                 GD.Print("CAPTURED: " + file);
             }
 
@@ -269,7 +286,8 @@ public partial class GameRoot : Control
             FirstTable bj = ShowTable(null, CasinoGameType.Blackjack);
             bj.Advance(); // start round + bets
             bj.Advance(); // deal cards
-            await Snap("06-blackjack", 0.45);
+            await Snap("19-blackjack-deal", 0.12);
+            await Snap("06-blackjack", 0.35);
 
             FirstTable wheel = ShowTable(null, CasinoGameType.Roulette);
             wheel.Advance(); // start roulette round
@@ -278,6 +296,18 @@ public partial class GameRoot : Control
             FirstTable dice = ShowTable(null, CasinoGameType.Dice);
             dice.Advance(); // start dice round
             await Snap("08-dice", 0.35);
+            if (GetViewport().GuiGetHoveredControl() is null)
+                GetViewport().NotifyMouseEntered();
+            ButtonControl(dice, "Підготувати відскок").EmitSignal(Button.SignalName.Pressed);
+            var diceExercise = dice.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+            await Snap("26-dice-preparation");
+            await CompleteTrace(diceExercise, dice.TrickSeed(1));
+            ButtonControl(diceExercise, "До костей").EmitSignal(Button.SignalName.Pressed);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Vector2 bounce = ButtonControl(dice, "Утримати для відскоку").GetGlobalRect().GetCenter();
+            SendClick(bounce, true);
+            await Snap("20-dice-hold", 0.4);
+            SendClick(bounce, false);
 
             LaunchFromCatalog("coins");
             await Snap("09-coin-flick", 0.3);
@@ -288,17 +318,65 @@ public partial class GameRoot : Control
             LaunchFromCatalog("micro-Hold");
             await Snap("11-micro-hold", 0.3);
 
+            await Snap("12-micro-warning", 0.4);
+            LaunchFromCatalog("micro-Memory");
+            await Snap("13-micro-memory");
+            LaunchFromCatalog("micro-Track");
+            await Snap("14-micro-track");
+            LaunchFromCatalog("micro-Search");
+            await Snap("15-micro-search");
+            LaunchFromCatalog("micro-Trace");
+            await Snap("16-micro-trace");
+
+            LaunchFromCatalog("deck");
+            await Snap("17-deck-answer", 1.55);
+
+            FirstTable summary = ShowTable(null, null, saveProgress: false);
+            for (int step = 0; !summary.IsShiftFinished && step < 50; step++)
+                summary.Advance();
+            if (!summary.IsShiftFinished)
+                throw new InvalidOperationException("Could not reach the shift summary.");
+            await Snap("18-shift-summary");
+
+            FirstTable firstShift = ShowTable(null, null, saveProgress: false);
+            PlayFirstRound(firstShift);
+            ButtonControl(firstShift, "Автомат удачі").EmitSignal(Button.SignalName.Pressed);
+            var slot = firstShift.GetNode<LuckGameOverlay>("ShiftInterlude");
+            ButtonControl(slot, "Крутити барабани").EmitSignal(Button.SignalName.Pressed);
+            await Snap("22-slot-spin", 0.35);
+            await Snap("23-slot-result", 1);
+
+            FirstTable coinTable = ShowTable(null, null, saveProgress: false);
+            ButtonControl(coinTable, "Монетка удачі").EmitSignal(Button.SignalName.Pressed);
+            var coin = coinTable.GetNode<LuckGameOverlay>("ShiftInterlude");
+            ButtonControl(coin, "Герб").EmitSignal(Button.SignalName.Pressed);
+            await Snap("24-coin-flip", 0.38);
+            await Snap("25-coin-result", 0.8);
+
+            FirstTable swapTable = ShowTable(null, CasinoGameType.Blackjack);
+            swapTable.Advance();
+            swapTable.Advance();
+            ButtonControl(swapTable, "Підміна").EmitSignal(Button.SignalName.Pressed);
+            await Snap("21-swap-exercise");
+
+            FirstTable missedTrick = ShowTable(null, CasinoGameType.Roulette);
+            missedTrick.Advance();
+            ButtonControl(missedTrick, "Підготувати магніт").EmitSignal(Button.SignalName.Pressed);
+            var missedExercise = missedTrick.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+            ButtonControl(missedExercise, "Подати імпульс").EmitSignal(Button.SignalName.Pressed);
+            await Snap("27-trick-failure");
+
             GD.Print("CAPTURE COMPLETE");
-            GetTree().Quit(0);
+            await QuitAfterAudioStops(0);
         }
         catch (Exception ex)
         {
             GD.PushError($"CAPTURE FAILED: {ex}");
-            GetTree().Quit(1);
+            await QuitAfterAudioStops(1);
         }
     }
 
-    private void RunAutomatedSmoke()
+    private async void RunAutomatedSmoke()
     {
         try
         {
@@ -338,6 +416,8 @@ public partial class GameRoot : Control
                 {
                     seenGames.Add(table.ActiveGame);
                     table.Advance();
+                    if (table.HasNode("ShiftInterlude"))
+                        throw new InvalidOperationException("An honest round unexpectedly opened a minigame.");
                 }
                 if (!table.IsShiftFinished)
                     throw new InvalidOperationException($"Shift {expectedShift} did not finish within step limit.");
@@ -346,6 +426,8 @@ public partial class GameRoot : Control
                 if (expectedShift < 2)
                     table.Advance(); // advance to next shift
             }
+
+            GD.Print("SMOKE: PASS Honest rounds advance without opening trick exercises");
 
             if (seenGames.Count < 3)
                 throw new InvalidOperationException($"Expected all 3 tables (Blackjack, Roulette, Dice), saw only {seenGames.Count}.");
@@ -360,13 +442,15 @@ public partial class GameRoot : Control
             restored.TogglePause();
             GD.Print("SMOKE: PASS Checkpoint restore & pause toggle");
 
+            await CheckPolishedInputs();
+
             GD.Print("SMOKE: ALL CHECKS PASSED");
-            GetTree().Quit(0);
+            await QuitAfterAudioStops(0);
         }
         catch (Exception ex)
         {
             GD.PushError($"SMOKE FAILED: {ex}");
-            GetTree().Quit(1);
+            await QuitAfterAudioStops(1);
         }
     }
 

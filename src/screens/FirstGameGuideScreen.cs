@@ -13,9 +13,13 @@ public partial class FirstGameGuideScreen : PanelContainer
     private Label _takeaway = null!;
     private Button _prev = null!;
     private Button _next = null!;
+    private readonly List<Button> _tabs = new();
+    private ScrollContainer _scroll = null!;
     private PanelContainer _zoomOverlay = null!;
     private TextureRect _zoomTexture = null!;
     private Label _zoomCaption = null!;
+    private Button _closeZoom = null!;
+    private Button? _zoomSource;
 
     public event Action? Closed;
 
@@ -38,9 +42,10 @@ public partial class FirstGameGuideScreen : PanelContainer
         for (int i = 0; i < _guide.Lessons.Length; i++)
         {
             int idx = i;
-            var tab = NoirTheme.StyleSecondary(new Button { Text = $"{i + 1}. {_guide.Lessons[i].Title}" }, 14);
+            var tab = NoirTheme.StyleSecondary(new Button { Text = $"{i + 1}. {_guide.Lessons[i].Title}", ToggleMode = true }, 14);
             tab.Pressed += () => { _index = idx; Render(); };
             toc.AddChild(tab);
+            _tabs.Add(tab);
         }
         var tocScroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 42), VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
         tocScroll.AddChild(toc);
@@ -51,11 +56,11 @@ public partial class FirstGameGuideScreen : PanelContainer
         root.AddChild(_title);
         root.AddChild(_lead);
 
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        _scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _cardsBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _cardsBox.AddThemeConstantOverride("separation", 10);
-        scroll.AddChild(_cardsBox);
-        root.AddChild(scroll);
+        _scroll.AddChild(_cardsBox);
+        root.AddChild(_scroll);
 
         _takeaway = NoirTheme.Body("", 15, NoirTheme.Gold);
         root.AddChild(_takeaway);
@@ -99,9 +104,9 @@ public partial class FirstGameGuideScreen : PanelContainer
         };
         box.AddChild(_zoomTexture);
 
-        var closeZoom = new Button { Text = "Закрити збільшення", CustomMinimumSize = new Vector2(200, 42) };
-        closeZoom.Pressed += () => _zoomOverlay.Visible = false;
-        box.AddChild(closeZoom);
+        _closeZoom = NoirTheme.StylePrimary(new Button { Text = "Закрити збільшення", CustomMinimumSize = new Vector2(200, 42) });
+        _closeZoom.Pressed += CloseZoom;
+        box.AddChild(_closeZoom);
         AddChild(_zoomOverlay);
     }
 
@@ -111,9 +116,17 @@ public partial class FirstGameGuideScreen : PanelContainer
         _title.Text = $"{_index + 1}/{_guide.Lessons.Length} · {lesson.Title}";
         _lead.Text = lesson.Lead;
         _takeaway.Text = $"Головне: {lesson.Takeaway}";
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            _tabs[i].SetPressedNoSignal(i == _index);
+        }
 
         foreach (Node child in _cardsBox.GetChildren())
+        {
+            _cardsBox.RemoveChild(child);
             child.QueueFree();
+        }
+        _scroll.ScrollVertical = 0;
 
         foreach (GuideCard card in lesson.Cards)
         {
@@ -139,9 +152,11 @@ public partial class FirstGameGuideScreen : PanelContainer
                 string caption = card.Title;
                 zoomBtn.Pressed += () =>
                 {
+                    _zoomSource = zoomBtn;
                     _zoomTexture.Texture = tex;
                     _zoomCaption.Text = caption;
                     _zoomOverlay.Visible = true;
+                    _closeZoom.GrabFocus();
                 };
                 imgCol.AddChild(zoomBtn);
                 row.AddChild(imgCol);
@@ -158,5 +173,24 @@ public partial class FirstGameGuideScreen : PanelContainer
 
         _prev.Disabled = _index == 0;
         _next.Disabled = _index >= _guide.Lessons.Length - 1;
+    }
+
+    public override void _Input(InputEvent input)
+    {
+        if (_zoomOverlay is null || !_zoomOverlay.Visible || input is not InputEventKey { Pressed: true } key)
+            return;
+
+        if (key.Keycode == Key.Escape)
+            CloseZoom();
+        else if (key.Keycode is not (Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down))
+            return;
+
+        GetViewport().SetInputAsHandled();
+    }
+
+    private void CloseZoom()
+    {
+        _zoomOverlay.Hide();
+        _zoomSource?.GrabFocus();
     }
 }

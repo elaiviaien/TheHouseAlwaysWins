@@ -4,62 +4,86 @@ namespace House.Table;
 
 public partial class DealerHandActor : Node2D
 {
-    private Sprite2D _sprite = null!;
+    private Sprite2D _left = null!;
+    private Sprite2D _right = null!;
     private Tween? _motion;
-    private Vector2 _restPos = new(640, 625);
 
     public override void _Ready()
     {
-        _sprite = new Sprite2D
-        {
-            Texture = GD.Load<Texture2D>("res://assets/art/reference/hands-noir-v1.png"),
-            Scale = new Vector2(0.38f, 0.38f),
-            Modulate = new Color(1, 1, 1, 0f)
-        };
-        Position = _restPos;
-        AddChild(_sprite);
+        Texture2D atlas = GD.Load<Texture2D>("res://assets/art/reference/hands-noir-v1.png");
+        _left = MakeHand("DeckHand", atlas, new Rect2(20, 136, 690, 568), new Vector2(513, 112));
+        _right = MakeHand("DealingHand", atlas, new Rect2(850, 150, 550, 550), new Vector2(73, 98));
+        AddChild(_left);
+        AddChild(_right);
+        ResetMotion();
     }
 
-    public void PlayDeal(Vector2 target)
+    private static Sprite2D MakeHand(string name, Texture2D atlas, Rect2 region, Vector2 grip) => new()
     {
-        _motion?.Kill();
-        Position = _restPos + new Vector2(0, 35);
-        _sprite.Rotation = -0.06f;
-        _sprite.Modulate = new Color(1, 1, 1, 0.2f);
-        _motion = CreateTween().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-        _motion.TweenProperty(_sprite, "modulate:a", 0.92f, 0.12);
-        _motion.Parallel().TweenProperty(this, "position", _restPos.Lerp(target, 0.42f), 0.2);
-        _motion.Parallel().TweenProperty(_sprite, "rotation", 0.05f, 0.2);
-        _motion.TweenProperty(this, "position", _restPos + new Vector2(0, 30), 0.22);
-        _motion.Parallel().TweenProperty(_sprite, "modulate:a", 0f, 0.22);
+        Name = name,
+        Texture = atlas,
+        Centered = false,
+        RegionEnabled = true,
+        RegionFilterClipEnabled = true,
+        RegionRect = region,
+        Offset = -grip,
+        Scale = Vector2.One * 0.25f
+    };
+
+    public void PlayDeal(Vector2 origin, Vector2 target)
+    {
+        Vector2 gripOffset = new(64, 78);
+        Begin(origin, origin + gripOffset);
+        _right.Rotation = Math.Clamp((target - origin).Angle() * 0.35f, -0.2f, 0.2f);
+        _motion!.TweenProperty(_right, "position", target + gripOffset, CardView.TravelSeconds);
+        Finish(target + gripOffset + new Vector2(26, 50), 0.18);
     }
 
-    public void PlayPeek()
+    public void PlayPeek(Vector2 deck)
     {
-        _motion?.Kill();
-        Position = _restPos + new Vector2(-24, 30);
-        _sprite.Rotation = -0.14f;
-        _sprite.Modulate = new Color(1, 1, 1, 0.25f);
-        _motion = CreateTween().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-        _motion.TweenProperty(_sprite, "modulate:a", 0.95f, 0.14);
-        _motion.Parallel().TweenProperty(this, "position", _restPos + new Vector2(-10, -18), 0.22);
-        _motion.Parallel().TweenProperty(_sprite, "rotation", -0.02f, 0.22);
+        Begin(deck, deck + new Vector2(116, 123));
+        _motion!.TweenProperty(_right, "position", deck + new Vector2(101, 102), 0.22);
         _motion.TweenInterval(0.18);
-        _motion.TweenProperty(_sprite, "modulate:a", 0f, 0.2);
+        Finish(deck + new Vector2(125, 138), 0.2);
     }
 
-    public void PlaySwap()
+    public void PlaySwap(Vector2 deck)
+    {
+        Begin(deck, deck + new Vector2(96, 127));
+        _motion!.TweenProperty(_right, "position", deck + new Vector2(48, 74), 0.24);
+        Finish(deck + new Vector2(102, 106), 0.2);
+    }
+
+    private void Begin(Vector2 deck, Vector2 dealingGrip)
     {
         _motion?.Kill();
-        Position = _restPos + new Vector2(-40, 10);
-        _sprite.Rotation = -0.1f;
-        _sprite.Modulate = new Color(1, 1, 1, 0.4f);
+        _left.Position = deck + new Vector2(17, 56);
+        _right.Position = dealingGrip;
+        _right.Rotation = 0;
+        Modulate = Colors.White;
         _motion = CreateTween().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-        _motion.TweenProperty(_sprite, "modulate:a", 1f, 0.1);
-        _motion.Parallel().TweenProperty(this, "position", _restPos + new Vector2(65, -24), 0.24);
-        _motion.Parallel().TweenProperty(_sprite, "rotation", 0.12f, 0.24);
-        _motion.TweenProperty(this, "position", _restPos + new Vector2(10, 28), 0.2);
-        _motion.Parallel().TweenProperty(_sprite, "modulate:a", 0f, 0.2);
+    }
+
+    private void Finish(Vector2 exit, double duration)
+    {
+        _motion!.TweenProperty(_right, "position", exit, duration);
+        _motion.Parallel().TweenProperty(this, "modulate:a", 0f, duration);
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (_motion is not { } motion || !motion.IsValid())
+            return;
+        if (paused)
+            motion.Pause();
+        else
+            motion.Play();
+    }
+
+    public void ResetMotion()
+    {
+        _motion?.Kill();
+        Modulate = Colors.Transparent;
     }
 
     public override void _ExitTree() => _motion?.Kill();

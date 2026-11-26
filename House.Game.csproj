@@ -1,0 +1,18 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/table/**/*.cs" Exclude="src/table/logic/**" />
+    <Compile Include="src/screens/**/*.cs" Exclude="src/screens/logic/**" />
+    <ProjectReference Include="src/core/House.Core.csproj" />
+    <ProjectReference Include="src/clients/House.Clients.csproj" />
+    <ProjectReference Include="src/risk/House.Risk.csproj" />
+    <ProjectReference Include="src/table/logic/House.Table.Logic.csproj" />
+    <ProjectReference Include="src/screens/logic/House.Screens.Logic.csproj" />
+  </ItemGroup>
+</Project>

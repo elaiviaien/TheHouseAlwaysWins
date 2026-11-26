@@ -158,13 +158,24 @@ public partial class CoinFlickOverlay : PanelContainer
         float scale = Math.Min(sx, sy);
         Vector2 origin = new((size.X - (float)_config.Width * scale) * 0.5f, (size.Y - (float)_config.Height * scale) * 0.5f);
 
-        _boardCanvas.DrawRect(new Rect2(origin, new Vector2((float)_config.Width * scale, (float)_config.Height * scale)),
-            new Color(0.05f, 0.16f, 0.11f, 1f));
+        var boardTex = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-board-v1.png");
+        var cupTex = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-cup-v1.png");
+        var tokenTex = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-token-v1.png");
+
+        var boardRect = new Rect2(origin, new Vector2((float)_config.Width * scale, (float)_config.Height * scale));
+        if (boardTex is not null)
+            _boardCanvas.DrawTextureRect(boardTex, boardRect, false);
+        else
+            _boardCanvas.DrawRect(boardRect, new Color(0.05f, 0.16f, 0.11f, 1f));
 
         foreach (FlickCup cup in _game.Cups)
         {
             Vector2 pos = origin + new Vector2((float)cup.Center.X, (float)cup.Center.Y) * scale;
-            _boardCanvas.DrawCircle(pos, (float)cup.Radius * scale, new Color(0.25f, 0.22f, 0.16f, 1f));
+            float r = (float)cup.Radius * scale;
+            if (cupTex is not null)
+                _boardCanvas.DrawTextureRect(cupTex, new Rect2(pos - new Vector2(r, r), new Vector2(r * 2, r * 2)), false);
+            else
+                _boardCanvas.DrawCircle(pos, r, new Color(0.25f, 0.22f, 0.16f, 1f));
         }
 
         foreach (FlickCoin coin in _game.Coins)
@@ -172,8 +183,14 @@ public partial class CoinFlickOverlay : PanelContainer
             if (!coin.Available)
                 continue;
             Vector2 pos = origin + new Vector2((float)coin.Position.X, (float)coin.Position.Y) * scale;
+            float r = (float)_config.Radius * scale;
             bool selected = coin.Id == _game.Selected && _game.Actor == 0;
-            _boardCanvas.DrawCircle(pos, (float)_config.Radius * scale, selected ? NoirTheme.Gold : new Color(0.85f, 0.85f, 0.82f, 1f));
+            if (tokenTex is not null)
+                _boardCanvas.DrawTextureRect(tokenTex, new Rect2(pos - new Vector2(r, r), new Vector2(r * 2, r * 2)), false, selected ? new Color("ffe184") : Colors.White);
+            else
+                _boardCanvas.DrawCircle(pos, r, selected ? NoirTheme.Gold : new Color(0.85f, 0.85f, 0.82f, 1f));
+            if (selected)
+                _boardCanvas.DrawArc(pos, r + 3, 0, Mathf.Tau, 28, NoirTheme.Gold, 2f, true);
 
             if (selected && _game.State == FlickState.Aiming)
             {

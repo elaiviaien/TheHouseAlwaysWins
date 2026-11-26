@@ -30,6 +30,7 @@ public sealed class WheelManipulation
     public double Heat { get; private set; }
     public double PeakHeat { get; private set; }
     public double Dose { get; private set; }
+    public double ContactHalfWidth => _contact;
     public WheelGestureResult? Result { get; private set; }
     public bool Contact => Distance(Phase, _target) <= _contact;
     public int Strength => _rules.DoseThresholds.Count(threshold => Dose >= threshold);

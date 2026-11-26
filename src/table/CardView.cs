@@ -5,7 +5,7 @@ namespace House.Table;
 
 public partial class CardView : PanelContainer
 {
-    private const double CardAnimSeconds = 0.24;
+    public const double TravelSeconds = 0.24;
 
     public Card? Face { get; private set; }
     private bool _initialized;
@@ -58,8 +58,8 @@ public partial class CardView : PanelContainer
         Color ink = card is null ? new Color("d9a441") : red ? new Color("b03a2e") : new Color("12101a");
         if (card is not null)
         {
-            AddText(Rank(card.Rank) + "\n" + Suit(card.Suit), new Vector2(4, 3), new Vector2(24, 38), 14, ink, content);
-            AddText(Rank(card.Rank) + Suit(card.Suit), new Vector2(42, 84), new Vector2(32, 22), 13, ink, content);
+            AddText(Rank(card.Rank) + "\n" + Suit(card.Suit), new Vector2(4, 3), new Vector2(25, 40), 17, ink, content);
+            AddText(Rank(card.Rank) + Suit(card.Suit), new Vector2(38, 83), new Vector2(36, 24), 15, ink, content);
         }
         AddText(card is null ? "◇\n◇" : Suit(card.Suit), new Vector2(21, 31), new Vector2(36, 48), card is null ? 24 : 34, ink, content);
         return true;
@@ -67,6 +67,7 @@ public partial class CardView : PanelContainer
 
     public void Place(Vector2 target, bool appear, bool paused, Vector2 origin, double delay = 0, bool flip = false)
     {
+        bool moved = _target != target;
         _target = target;
         if (appear)
         {
@@ -80,11 +81,11 @@ public partial class CardView : PanelContainer
             if (delay > 0)
                 _motion.TweenInterval(delay);
             _motion.Chain();
-            _motion.TweenProperty(this, "position", target, CardAnimSeconds);
-            _motion.TweenProperty(this, "scale", Vector2.One, CardAnimSeconds);
-            _motion.TweenProperty(this, "modulate:a", 1f, CardAnimSeconds);
+            _motion.TweenProperty(this, "position", target, TravelSeconds);
+            _motion.TweenProperty(this, "scale", Vector2.One, TravelSeconds);
+            _motion.TweenProperty(this, "modulate:a", 1f, TravelSeconds);
         }
-        else if (Position != target)
+        else if (moved)
         {
             _motion?.Kill();
             _motionFrozen = false;

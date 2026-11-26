@@ -12,23 +12,45 @@ public partial class MicroChallengeOverlay : PanelContainer
 
     private readonly MicroInput _input;
     private readonly string _title;
+    private readonly bool _inShift;
+    private readonly string _successAction;
+    private readonly Func<bool, string>? _recordFailure;
     private int _seed;
     private MicroChallenge _challenge = null!;
     private Label _status = null!;
     private Label _board = null!;
     private ProgressBar _timeBar = null!;
+    private ProgressBar? _holdProgress;
+    private Label? _holdProgressLabel;
+    private Button? _holdButton;
+    private Control? _traceSurface;
+    private Button? _traceGrab;
+    private bool _tracePointer;
+    private Control? _trackSurface;
+    private Control? _timingSurface;
+    private Button? _timingButton;
+    private readonly List<CardView> _trackCards = new();
+    private readonly List<Button> _choices = new();
     private ProgressBar _metricBar = null!;
     private Label _metricLabel = null!;
     private HBoxContainer _controls = null!;
+    private Button _pauseButton = null!;
+    private Button _back = null!;
     private bool _paused;
+    private string? _failureFeedback;
 
     public event Action? Closed;
     public event Action<string>? SfxRequested;
+    public bool? Result => _challenge is { Finished: true } ? _challenge.Success : null;
 
-    public MicroChallengeOverlay(MicroInput input, string title, int seed = 53)
+    public MicroChallengeOverlay(MicroInput input, string title, int seed = 53, bool inShift = false,
+        string successAction = "До столу", Func<bool, string>? recordFailure = null)
     {
         _input = input;
         _title = title;
+        _inShift = inShift;
+        _successAction = successAction;
+        _recordFailure = recordFailure;
         _seed = seed;
     }
 
@@ -63,8 +85,51 @@ public partial class MicroChallengeOverlay : PanelContainer
         _board = NoirTheme.Heading("", 22);
         _board.HorizontalAlignment = HorizontalAlignment.Center;
         _board.VerticalAlignment = VerticalAlignment.Center;
-        stageBox.AddChild(_board);
+        _board.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        var stageBody = new VBoxContainer();
+        stageBody.AddChild(_board);
+        stageBox.AddChild(stageBody);
         root.AddChild(stageBox);
+
+        if (_input == MicroInput.Trace)
+        {
+            _traceSurface = new Control { Name = "TraceBoard", CustomMinimumSize = new Vector2(0, 175), SizeFlagsVertical = SizeFlags.ExpandFill };
+            _traceSurface.Draw += DrawTrace;
+            _traceSurface.GuiInput += TraceInput;
+            _traceSurface.Resized += _traceSurface.QueueRedraw;
+            stageBody.AddChild(_traceSurface);
+        }
+        else if (_input == MicroInput.Track)
+        {
+            _trackSurface = new Control { CustomMinimumSize = new Vector2(0, 142), SizeFlagsVertical = SizeFlags.ExpandFill };
+            stageBody.AddChild(_trackSurface);
+            for (int i = 0; i < 4; i++)
+            {
+                var cardView = new CardView(null);
+                _trackCards.Add(cardView);
+                _trackSurface.AddChild(cardView);
+            }
+            _trackSurface.Resized += RenderTrack;
+        }
+        else if (_input == MicroInput.Timing)
+        {
+            _timingSurface = new Control { CustomMinimumSize = new Vector2(0, 58), SizeFlagsVertical = SizeFlags.ExpandFill };
+            _timingSurface.Draw += DrawTiming;
+            _timingSurface.Resized += _timingSurface.QueueRedraw;
+            stageBody.AddChild(_timingSurface);
+        }
+        else
+        {
+            _board.SizeFlagsVertical = SizeFlags.ExpandFill;
+        }
+
+        if (_input == MicroInput.Hold)
+        {
+            _holdProgressLabel = NoirTheme.Body("", 14, NoirTheme.Cream);
+            root.AddChild(_holdProgressLabel);
+            _holdProgress = NoirTheme.GaugeBar(new Vector2(0, 14), NoirTheme.Gold);
+            root.AddChild(_holdProgress);
+        }
 
         _metricLabel = NoirTheme.Body("", 14, NoirTheme.Cream);
         root.AddChild(_metricLabel);
@@ -80,13 +145,16 @@ public partial class MicroChallengeOverlay : PanelContainer
         nav.AddThemeConstantOverride("separation", 12);
         var retry = NoirTheme.StyleSecondary(new Button { Text = "Ще раз", CustomMinimumSize = new Vector2(130, 42) });
         retry.Pressed += () => { _seed += 13; StartChallenge(); };
-        var pause = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(120, 42) });
-        pause.Pressed += () => { _paused = !_paused; Render(); };
-        var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(140, 42) });
-        back.Pressed += () => Closed?.Invoke();
-        nav.AddChild(retry);
-        nav.AddChild(pause);
-        nav.AddChild(back);
+        _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(140, 42) });
+        _pauseButton.Pressed += TogglePause;
+        _back = NoirTheme.StyleSecondary(new Button { Text = _inShift ? "Відмовитися" : "До каталогу", CustomMinimumSize = new Vector2(140, 42) });
+        _back.Pressed += () => Closed?.Invoke();
+        if (!_inShift)
+            nav.AddChild(retry);
+        else
+            retry.QueueFree();
+        nav.AddChild(_pauseButton);
+        nav.AddChild(_back);
         root.AddChild(nav);
 
         StartChallenge();
@@ -102,53 +170,123 @@ public partial class MicroChallengeOverlay : PanelContainer
         Render();
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMWindowFocusOut)
+        {
+            if (_input == MicroInput.Trace && _challenge is { Holding: true })
+                TogglePause();
+            else
+                _challenge?.ReleaseControls();
+        }
+    }
+
+    public override void _Input(InputEvent input)
+    {
+        if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        {
+            TogglePause();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        if (_traceSurface is null || _paused || _challenge.Finished)
+            return;
+
+        if (!_tracePointer && _challenge.Holding && input is InputEventKey key)
+        {
+            int direction = key.Keycode switch { Key.Left => 0, Key.Up => 1, Key.Down => 2, Key.Right => 3, _ => -1 };
+            if (direction >= 0)
+            {
+                _challenge.SetDirection(direction, key.Pressed);
+                GetViewport().SetInputAsHandled();
+            }
+        }
+    }
+
+    private void TogglePause()
+    {
+        _paused = !_paused;
+        if (_paused)
+        {
+            _tracePointer = false;
+            _challenge.Tick(0, paused: true);
+        }
+        Render();
+        if (_paused)
+            _pauseButton.GrabFocus();
+        else if (_holdButton is { Disabled: false })
+            _holdButton.GrabFocus();
+        else if (_traceGrab is { Disabled: false })
+            _traceGrab.GrabFocus();
+    }
+
     private void StartChallenge()
     {
         var cfg = JsonSerializer.Deserialize<MicroChallengeConfig>(
             Godot.FileAccess.GetFileAsString("res://src/table/config/micro-challenges.json"), JsonOpts)!;
         _challenge = new MicroChallenge(_input, cfg, new SeededRandom(_seed));
         _paused = false;
+        _tracePointer = false;
+        _failureFeedback = null;
         RebuildControls();
         Render();
     }
 
     private void RebuildControls()
     {
+        _choices.Clear();
         foreach (Node child in _controls.GetChildren())
+        {
+            _controls.RemoveChild(child);
             child.QueueFree();
+        }
 
         if (_input == MicroInput.Hold)
         {
-            var hold = NoirTheme.StylePrimary(new Button { Text = "Утримувати рух", CustomMinimumSize = new Vector2(260, 54) }, 18);
-            hold.ButtonDown += () => { if (!_paused) _challenge.Holding = true; };
-            hold.ButtonUp += () => _challenge.Holding = false;
-            _controls.AddChild(hold);
+            _holdButton = NoirTheme.StylePrimary(new Button { Text = "Утримувати рух", CustomMinimumSize = new Vector2(260, 54) }, 18);
+            _holdButton.ButtonDown += () =>
+            {
+                if (!_paused && !_challenge.Finished)
+                    _challenge.Holding = true;
+            };
+            _holdButton.ButtonUp += () => _challenge.Holding = false;
+            _holdButton.FocusExited += () => _challenge.Holding = false;
+            _controls.AddChild(_holdButton);
+            _holdButton.GrabFocus();
         }
         else if (_input == MicroInput.Trace)
         {
-            var grab = NoirTheme.StyleSecondary(new Button { Text = "Взяти фішку", CustomMinimumSize = new Vector2(170, 50) }, 16);
-            grab.Pressed += () => { _challenge.TryGrabTrace(_challenge.Cursor); Render(); };
-            _controls.AddChild(grab);
-
-            var step = NoirTheme.StylePrimary(new Button { Text = "Вести до контрольної точки", CustomMinimumSize = new Vector2(260, 50) }, 16);
-            step.Pressed += () =>
+            _traceGrab = NoirTheme.StylePrimary(new Button { Text = "Взяти фішку для руху стрілками", CustomMinimumSize = new Vector2(260, 50) }, 16);
+            _traceGrab.Pressed += () =>
             {
-                _challenge.SetPointer(Math.Min(0.9, _challenge.Cursor.X + 0.14), 0.5);
+                if (!_paused)
+                    _challenge.TryGrabTrace();
                 Render();
             };
-            _controls.AddChild(step);
+            _controls.AddChild(_traceGrab);
+            _traceGrab.GrabFocus();
+        }
+        else if (_input == MicroInput.Timing)
+        {
+            _timingButton = NoirTheme.StylePrimary(new Button { Text = "Подати імпульс", CustomMinimumSize = new Vector2(240, 50) });
+            _timingButton.Pressed += () =>
+            {
+                if (!_paused && !_challenge.Finished)
+                {
+                    _challenge.Submit();
+                    Render();
+                }
+            };
+            _controls.AddChild(_timingButton);
+            _timingButton.GrabFocus();
         }
         else
         {
             for (int i = 0; i < 4; i++)
             {
                 int choice = i;
-                string label = _input == MicroInput.Search
-                    ? $"Стос {i + 1} · {_challenge.Denominations[i]}"
-                    : _input == MicroInput.Track
-                        ? $"Позиція {i + 1}"
-                        : $"Цифра {i + 1}";
-                var btn = NoirTheme.StylePrimary(new Button { Text = label, CustomMinimumSize = new Vector2(150, 52) }, 16);
+                var btn = NoirTheme.StylePrimary(new Button { CustomMinimumSize = new Vector2(150, 52) }, 16);
                 btn.Pressed += () =>
                 {
                     if (!_paused && !_challenge.Finished)
@@ -158,12 +296,49 @@ public partial class MicroChallengeOverlay : PanelContainer
                     }
                 };
                 _controls.AddChild(btn);
+                _choices.Add(btn);
             }
         }
     }
 
     private void Render()
     {
+        if (Result is false && _failureFeedback is null && _recordFailure is not null)
+            _failureFeedback = _recordFailure(_challenge.Exposure >= _challenge.Rules.ExposureLimit);
+
+        _pauseButton.Text = _paused ? "Продовжити" : "Пауза";
+        if (_holdButton is not null)
+            _holdButton.Disabled = _paused || _challenge.Finished;
+        if (_traceGrab is not null)
+            _traceGrab.Disabled = _paused || _challenge.Finished || _challenge.Holding;
+        if (_timingButton is not null)
+            _timingButton.Disabled = _paused || _challenge.Finished;
+        if (_inShift)
+        {
+            string label = Result is true ? _successAction : Result is false ? "До столу" : "Відмовитися";
+            if (_back.Text != label)
+            {
+                _back.Text = label;
+                if (_challenge.Finished)
+                    _back.GrabFocus();
+            }
+        }
+        for (int i = 0; i < _choices.Count; i++)
+        {
+            _choices[i].Disabled = _paused || _challenge.Preview || _challenge.Finished;
+            _choices[i].Text = _input switch
+            {
+                MicroInput.Search when _challenge.Step == 0 => $"Стос {i + 1}",
+                MicroInput.Search => $"Сума {_challenge.Denominations[i]}",
+                MicroInput.Track => $"Позиція {i + 1}",
+                _ => $"Цифра {i + 1}"
+            };
+        }
+        _traceSurface?.QueueRedraw();
+        _timingSurface?.QueueRedraw();
+        RenderTrack();
+        _board.Modulate = _paused ? Colors.Transparent : Colors.White;
+
         if (_paused)
         {
             _status.Text = "Пауза · таймер вправи зупинено.";
@@ -175,24 +350,150 @@ public partial class MicroChallengeOverlay : PanelContainer
         _status.Text = _challenge.Finished
             ? (_challenge.Success ? $"Успіх! {_challenge.Reason}" : $"Невдача: {_challenge.Reason}")
             : $"Залишилось часу: {_challenge.Remaining:0.0} с · Крок {_challenge.Step}";
+        if (!string.IsNullOrEmpty(_failureFeedback))
+            _status.Text += $"\n{_failureFeedback}";
 
+        if (_holdProgress is not null && _holdProgressLabel is not null)
+        {
+            _holdProgress.Value = _challenge.Progress * 100;
+            _holdProgressLabel.Text = $"Виконано руху: {_holdProgress.Value:0}%";
+        }
+
+        _metricBar.Value = _input == MicroInput.Trace
+            ? _challenge.TraceDwellProgress * 100
+            : Math.Clamp(_challenge.Exposure / _challenge.Rules.ExposureLimit, 0, 1) * 100;
+        _metricBar.Visible = _metricLabel.Visible = _input is MicroInput.Trace or MicroInput.Hold;
         _metricLabel.Text = _input == MicroInput.Trace
-            ? $"Прогрес утримання на точці: {_challenge.TraceDwellProgress * 100:0}%"
-            : $"Ризик викриття: {_challenge.Exposure * 100:0}%";
-        _metricBar.Value = _input == MicroInput.Trace ? _challenge.TraceDwellProgress * 100.0 : _challenge.Exposure * 100.0;
+            ? $"Утримання на точці: {_metricBar.Value:0}%"
+            : $"До викриття: {_metricBar.Value:0}% порога";
 
         _board.Text = _input switch
         {
-            MicroInput.Hold => _challenge.Holding ? "Рух активний — відпустіть, коли гість повернеться!" : "Гість відвернувся — затисніть кнопку нижче.",
+            MicroInput.Hold when _challenge.Finished => _challenge.Success ? "Рух завершено" : "Рух перервано",
+            MicroInput.Hold when _challenge.GazeWarning => "Гість ось-ось повернеться. Відпустіть кнопку.",
+            MicroInput.Hold when !_challenge.SafeGaze => "Гість дивиться. Зачекайте.",
+            MicroInput.Hold => "Гість відвернувся. Утримуйте кнопку.",
             MicroInput.Memory => _challenge.Elapsed < _challenge.ObserveSeconds
                 ? "Запам'ятайте порядок:   " + string.Join("   ·   ", _challenge.Sequence.Select(n => n + 1))
                 : "Відтворіть порядок кнопками нижче.",
-            MicroInput.Track => _challenge.TrackReady
-                ? "Перестановки завершено — оберіть позицію десятки (1–4)."
-                : "Слідкуйте за десяткою:   " + string.Join("    ", Enumerable.Range(0, 4).Select(s => $"[{s + 1}: {_challenge.CardAt(s)}]")),
-            MicroInput.Search => "Ставки на столі:   " + string.Join("    ", Enumerable.Range(0, 4).Select(s => $"Стос {s + 1}: {_challenge.VisibleAmount(s)}")),
-            MicroInput.Trace => $"Фішка ({_challenge.Cursor.X:0.00}, {_challenge.Cursor.Y:0.00}) · Тримайте на контрольній точці",
+            MicroInput.Track when _challenge.FacesVisible => "Запам'ятайте, де лежить десятка.",
+            MicroInput.Track when _challenge.TrackReady => "Оберіть нову позицію десятки.",
+            MicroInput.Track => "Стежте за перестановкою карт.",
+            MicroInput.Search => SearchPrompt(),
+            MicroInput.Trace when _challenge.Finished => _challenge.Success ? "Слід пройдено" : "Слід перервано",
+            MicroInput.Trace => "Ведіть фішку по лінії. Затримуйтеся на позначених точках.",
+            MicroInput.Timing when _challenge.Finished => _challenge.Success ? "Магніт готовий" : "Магніт лишився вимкненим",
+            MicroInput.Timing => $"{(Math.Abs(_challenge.Position - _challenge.Target) <= _challenge.Window / 2 ? "Подайте імпульс зараз" : "Дочекайтеся мітки в золотому секторі")} · {_challenge.Step}/{_challenge.RequiredHits}",
             _ => ""
         };
+    }
+
+    private void DrawTiming()
+    {
+        if (_timingSurface is null || _challenge is null || _paused || _challenge.Finished)
+            return;
+
+        const float pad = 12;
+        float width = Math.Max(0, _timingSurface.Size.X - 2 * pad);
+        float y = _timingSurface.Size.Y / 2 - 9;
+        float left = (float)Math.Max(0, _challenge.Target - _challenge.Window / 2);
+        float right = (float)Math.Min(1, _challenge.Target + _challenge.Window / 2);
+        _timingSurface.DrawRect(new Rect2(pad, y, width, 18), NoirTheme.InkDark);
+        _timingSurface.DrawRect(new Rect2(pad + width * left, y, width * (right - left), 18), NoirTheme.Gold);
+        float marker = pad + (float)_challenge.Position * width;
+        _timingSurface.DrawLine(new Vector2(marker, y - 5), new Vector2(marker, y + 23), Colors.White, 4);
+    }
+
+    private string SearchPrompt()
+    {
+        if (_challenge.Step > 0)
+            return "Якою була початкова сума в цьому стосі?";
+
+        string prompt = _challenge.Preview ? "Запам'ятайте ставки." : "Який стос змінився?";
+        return prompt + "\n" + string.Join("    ", Enumerable.Range(0, 4).Select(slot => $"Стос {slot + 1}: {_challenge.VisibleAmount(slot)}"));
+    }
+
+    private void RenderTrack()
+    {
+        if (_trackSurface is null || _challenge is null)
+            return;
+
+        float step = _trackSurface.Size.X / _trackCards.Count;
+        var exchange = _challenge.ActiveExchange;
+        float fraction = (float)_challenge.SwapFraction;
+        for (int i = 0; i < _trackCards.Count; i++)
+        {
+            CardView card = _trackCards[i];
+            card.SetFace(!_paused && _challenge.FacesVisible ? new Card((CardRank)_challenge.CardAt(i), CardSuit.Spades) : null);
+            int next = exchange is { } swap && i == swap.First ? swap.Second
+                : exchange is { } other && i == other.Second ? other.First : i;
+            float x = Mathf.Lerp(i, next, fraction);
+            float y = next == i ? 0 : Mathf.Sin(fraction * Mathf.Pi) * (i < next ? -14 : 14);
+            card.Position = new Vector2((x + 0.5f) * step - card.CustomMinimumSize.X / 2, 16 + y);
+        }
+    }
+
+    private Rect2 TraceBounds()
+    {
+        Vector2 size = _traceSurface!.Size;
+        float aspect = (float)_challenge.Rules.TraceAspect;
+        float height = Math.Min(size.Y, size.X / aspect);
+        Vector2 boardSize = new(height * aspect, height);
+        return new Rect2((size - boardSize) / 2, boardSize);
+    }
+
+    private SleightPoint TracePointAt(Vector2 pos)
+    {
+        Rect2 bounds = TraceBounds();
+        Vector2 relative = (pos - bounds.Position) / bounds.Size;
+        return new SleightPoint(relative.X, relative.Y);
+    }
+
+    private void TraceInput(InputEvent input)
+    {
+        if (_paused || _traceSurface is null)
+            return;
+
+        if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click &&
+            _challenge.TryGrabTrace(TracePointAt(click.Position)))
+        {
+            _tracePointer = true;
+            _traceSurface.AcceptEvent();
+        }
+        else if (_tracePointer && input is InputEventMouseMotion motion)
+        {
+            SleightPoint point = TracePointAt(motion.Position);
+            _challenge.SetPointer(point.X, point.Y);
+            _traceSurface.AcceptEvent();
+        }
+        else if (_tracePointer && input is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left })
+        {
+            _tracePointer = false;
+            _challenge.ReleaseControls();
+            _traceSurface.AcceptEvent();
+        }
+    }
+
+    private void DrawTrace()
+    {
+        if (_traceSurface is null || _challenge is null)
+            return;
+
+        Rect2 bounds = TraceBounds();
+        Vector2 Pixel(SleightPoint point) => bounds.Position + new Vector2((float)point.X, (float)point.Y) * bounds.Size;
+        var points = _challenge.TracePoints;
+        for (int i = 1; i < points.Count; i++)
+            _traceSurface.DrawLine(Pixel(points[i - 1]), Pixel(points[i]), i < _challenge.Step ? NoirTheme.Gold : NoirTheme.Muted, 3, true);
+
+        for (int i = 0; i < points.Count; i++)
+        {
+            Vector2 position = Pixel(points[i]);
+            Color color = i <= _challenge.Step ? NoirTheme.Gold : NoirTheme.Muted;
+            _traceSurface.DrawCircle(position, 9, NoirTheme.InkDark, true, -1, true);
+            _traceSurface.DrawCircle(position, 9, color, false, 2, true);
+            if (i == _challenge.Step && _challenge.Holding)
+                _traceSurface.DrawArc(position, 14, -Mathf.Pi / 2, -Mathf.Pi / 2 + (float)_challenge.TraceDwellProgress * Mathf.Tau, 24, color, 3, true);
+        }
+        _traceSurface.DrawCircle(Pixel(_challenge.Cursor), 8, NoirTheme.Gold, true, -1, true);
     }
 }

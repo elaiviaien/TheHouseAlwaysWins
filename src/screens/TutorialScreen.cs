@@ -1,0 +1,103 @@
+using Godot;
+using House.Screens.Logic;
+
+namespace House.Screens;
+
+public partial class TutorialScreen : PanelContainer
+{
+    private readonly (string Title, string Body, string Image)[] _steps;
+    private int _step;
+    private Label _title = null!;
+    private Label _body = null!;
+    private TextureRect _image = null!;
+    private Button _prev = null!;
+    private Button _next = null!;
+
+    public event Action? StartShiftRequested;
+    public event Action? Closed;
+
+    public TutorialScreen(TutorialConfig config)
+    {
+        config.Validate();
+        var list = new List<(string, string, string)>();
+        foreach (TutorialHint hint in config.Hints)
+            list.Add((hint.Title, hint.Body, "res://assets/art/guide/table-help.png"));
+        list.Add(("Крок 1 · Раунд і картковий план",
+            "У блекджеку гості ставлять і добирають карти самі. Ви можете підглянути нижню карту колоди, перекласти її нагору або підмінити карту в тихому вікні.",
+            "res://assets/art/guide/cards.png"));
+        list.Add(("Крок 2 · Рулетка та імпульс магніту",
+            "На столі рулетки оберіть вигідний сектор і коротко подайте імпульс магніту. Стежте за зарядом і нагрівом — перегрів підвищує підозру.",
+            "res://assets/art/guide/wheel-pulse.png"));
+        list.Add(("Крок 3 · Кості та підготовка відскоку",
+            "На столі костей оберіть грань і бортик, затисніть кидок і відпустіть біля ідеальної мітки. Надто сильний кидок видає трюк.",
+            "res://assets/art/guide/dice.png"));
+        list.Add(("Крок 4 · Удача, ризик і підсумок зміни",
+            "Удача круп'є та кожного гостя (X/100) змінюється від серії трюків, автомата та монетки. Виконуйте план прибутку за 3 зміни, не переповнюючи підозру та гнів боса.",
+            "res://assets/art/guide/shift-summary.png"));
+        _steps = list.ToArray();
+    }
+
+    public override void _Ready()
+    {
+        NoirTheme.StyleFullScreen(this, 28);
+        var root = new VBoxContainer();
+        root.AddThemeConstantOverride("separation", 14);
+        AddChild(root);
+
+        _title = NoirTheme.Heading("", 26);
+        _body = NoirTheme.Body("", 17);
+        _image = new TextureRect
+        {
+            CustomMinimumSize = new Vector2(0, 260),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
+        };
+
+        root.AddChild(_title);
+        root.AddChild(_image);
+        root.AddChild(_body);
+
+        var nav = new HBoxContainer();
+        nav.AddThemeConstantOverride("separation", 12);
+        _prev = new Button { Text = "Назад", CustomMinimumSize = new Vector2(120, 42) };
+        _next = new Button { Text = "Далі", CustomMinimumSize = new Vector2(160, 42) };
+        var skip = new Button { Text = "Почати зміну одразу", CustomMinimumSize = new Vector2(190, 42) };
+        var menu = new Button { Text = "До меню", CustomMinimumSize = new Vector2(120, 42) };
+
+        _prev.Pressed += () => { _step = Math.Max(0, _step - 1); Render(); };
+        _next.Pressed += () =>
+        {
+            if (_step < _steps.Length - 1)
+            {
+                _step++;
+                Render();
+            }
+            else
+            {
+                StartShiftRequested?.Invoke();
+            }
+        };
+        skip.Pressed += () => StartShiftRequested?.Invoke();
+        menu.Pressed += () => Closed?.Invoke();
+
+        nav.AddChild(_prev);
+        nav.AddChild(_next);
+        nav.AddChild(skip);
+        nav.AddChild(menu);
+        root.AddChild(nav);
+
+        Render();
+        _next.GrabFocus();
+    }
+
+    private void Render()
+    {
+        var (title, body, imagePath) = _steps[_step];
+        _title.Text = $"Навчання ({_step + 1}/{_steps.Length}) · {title}";
+        _body.Text = body;
+        _image.Texture = NoirTheme.LoadTexture(imagePath);
+        _prev.Disabled = _step == 0;
+        _next.Text = _step == _steps.Length - 1 ? "Почати 1-шу зміну" : "Далі";
+    }
+}

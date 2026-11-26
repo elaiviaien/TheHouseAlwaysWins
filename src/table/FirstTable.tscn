@@ -7,7 +7,7 @@ content_margin_left = 28.0
 content_margin_top = 24.0
 content_margin_right = 28.0
 content_margin_bottom = 24.0
-bg_color = Color(0.086, 0.139, 0.12, 1)
+bg_color = Color(0.075, 0.125, 0.105, 1)
 
 [node name="FirstTable" type="PanelContainer"]
 anchors_preset = 15
@@ -20,12 +20,12 @@ script = ExtResource("1")
 
 [node name="Content" type="VBoxContainer" parent="."]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="Heading" type="Label" parent="Content"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.91, 0.75, 0.45, 1)
-theme_override_font_sizes/font_size = 27
+theme_override_font_sizes/font_size = 26
 
 [node name="Progress" type="Label" parent="Content"]
 layout_mode = 2
@@ -33,7 +33,7 @@ autowrap_mode = 3
 
 [node name="Cards" type="Label" parent="Content"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 18
 autowrap_mode = 3
 
 [node name="Result" type="Label" parent="Content"]
@@ -41,25 +41,29 @@ layout_mode = 2
 size_flags_vertical = 3
 autowrap_mode = 3
 
+[node name="TrickBar" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
 [node name="Actions" type="HBoxContainer" parent="Content"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="Advance" type="Button" parent="Content/Actions"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="Peek" type="Button" parent="Content/Actions"]
-custom_minimum_size = Vector2(124, 42)
+custom_minimum_size = Vector2(124, 44)
 layout_mode = 2
 text = "Підглянути"
 
 [node name="Swap" type="Button" parent="Content/Actions"]
-custom_minimum_size = Vector2(118, 42)
+custom_minimum_size = Vector2(118, 44)
 layout_mode = 2
 text = "Підміна"
 
 [node name="Pause" type="Button" parent="Content/Actions"]
-custom_minimum_size = Vector2(112, 42)
+custom_minimum_size = Vector2(112, 44)
 layout_mode = 2

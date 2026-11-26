@@ -126,7 +126,7 @@ public sealed class BlackjackRound
         Phase = RoundPhase.Settlements;
     }
 
-    internal IReadOnlyList<Settlement> Settle()
+    public IReadOnlyList<Settlement> Settle()
     {
         RequirePhase(RoundPhase.Settlements);
         var payouts = _guests.Select((hand, seat) => Settlement.Calculate(seat, _stakes[seat], hand, _dealer)).ToArray();

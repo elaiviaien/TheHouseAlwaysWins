@@ -2,9 +2,10 @@ using House.Core;
 
 namespace House.Core.Checks;
 
-internal static class LedgerChecks
+public class LedgerTests
 {
-    public static void ReconcilesSalaryBonusTipsAndExpenses()
+    [Fact]
+    public void ReconcilesSalaryBonusTipsAndExpenses()
     {
         var economy = new EconomySettings(40m, 0.10m, 25m);
         var ledger = new DealerLedger(openingBalance: 10m);
@@ -14,10 +15,10 @@ internal static class LedgerChecks
         ledger.RecordExpense(5m, "Особисті витрати.");
 
         MoneyReport report = ledger.BuildReport();
-        Check.Equal(10m, report.OpeningWallet);
-        Check.Equal(82m, report.ClosingWallet);
-        Check.Equal(report.ClosingWallet, report.ReconciledWallet);
-        Check.Equal(77m, report.Earned);
-        Check.Equal(5m, report.Spent);
+        Assert.Equal(10m, report.OpeningWallet);
+        Assert.Equal(82m, report.ClosingWallet);
+        Assert.Equal(report.ClosingWallet, report.ReconciledWallet);
+        Assert.Equal(77m, report.Earned);
+        Assert.Equal(5m, report.Spent);
     }
 }

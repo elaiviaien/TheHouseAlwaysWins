@@ -2,9 +2,10 @@ using House.Core;
 
 namespace House.Core.Checks;
 
-internal static class ShiftReportChecks
+public class ShiftReportTests
 {
-    public static void ThreeShiftSummaryAndCheckpoint()
+    [Fact]
+    public void ThreeShiftSummaryAndCheckpoint()
     {
         var progression = new ShiftProgressionConfig(new[]
         {
@@ -18,25 +19,25 @@ internal static class ShiftReportChecks
         var tracker = new DealerProgressTracker(progression);
 
         var s1 = tracker.CompleteCurrentShift(5, 20m, ledger, economy);
-        Check.True(s1.MetTarget && s1.DealerEarned == 22m);
+        Assert.True(s1.MetTarget && s1.DealerEarned == 22m);
 
         var checkpoint = tracker.CreateCheckpoint(seed: 19, ledger.Balance, luck, bossAnger: 5, crowdSuspicion: 12);
         string serialized = ShiftCheckpointStore.Serialize(checkpoint);
         ShiftCheckpoint restored = ShiftCheckpointStore.Deserialize(serialized);
-        Check.Equal(1, restored.ShiftIndex);
-        Check.Equal(ledger.Balance, restored.DealerBalance);
+        Assert.Equal(1, restored.ShiftIndex);
+        Assert.Equal(ledger.Balance, restored.DealerBalance);
 
         var s2 = tracker.CompleteCurrentShift(6, 18m, ledger, economy);
-        Check.True(!s2.MetTarget && s2.DealerEarned == 20m);
+        Assert.True(!s2.MetTarget && s2.DealerEarned == 20m);
 
         var s3 = tracker.CompleteCurrentShift(7, 50m, ledger, economy);
-        Check.True(s3.MetTarget && s3.DealerEarned == 25m);
+        Assert.True(s3.MetTarget && s3.DealerEarned == 25m);
 
         ThreeShiftSummary summary = tracker.BuildSummary();
-        Check.True(summary.CampaignComplete);
-        Check.Equal(3, summary.CompletedShifts);
-        Check.Equal(2, summary.PassedShifts);
-        Check.Equal(88m, summary.TotalCasinoProfit);
-        Check.Equal(67m, summary.TotalDealerEarned);
+        Assert.True(summary.CampaignComplete);
+        Assert.Equal(3, summary.CompletedShifts);
+        Assert.Equal(2, summary.PassedShifts);
+        Assert.Equal(88m, summary.TotalCasinoProfit);
+        Assert.Equal(67m, summary.TotalDealerEarned);
     }
 }

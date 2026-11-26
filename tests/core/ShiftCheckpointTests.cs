@@ -2,9 +2,10 @@ using House.Core;
 
 namespace House.Core.Checks;
 
-internal static class ShiftCheckpointChecks
+public class ShiftCheckpointTests
 {
-    public static void MultiShiftProgressionAndCheckpointRoundTrip()
+    [Fact]
+    public void MultiShiftProgressionAndCheckpointRoundTrip()
     {
         var progression = new ShiftProgressionConfig(new[]
         {
@@ -12,8 +13,8 @@ internal static class ShiftCheckpointChecks
             new ShiftSettings(6, 25m, 2),
             new ShiftSettings(8, 45m, 3)
         });
-        Check.Equal(45m, progression.ForShift(2).ProfitTarget);
-        Check.Equal(3, progression.ForShift(2).GuestCount);
+        Assert.Equal(45m, progression.ForShift(2).ProfitTarget);
+        Assert.Equal(3, progression.ForShift(2).GuestCount);
 
         var checkpoint = new ShiftCheckpoint(
             ShiftIndex: 1,
@@ -27,19 +28,19 @@ internal static class ShiftCheckpointChecks
             CrowdSuspicion: 15);
 
         string json = ShiftCheckpointStore.Serialize(checkpoint);
-        Check.Equal(checkpoint, ShiftCheckpointStore.Deserialize(json));
-        Check.Throws<System.Text.Json.JsonException>(() => ShiftCheckpointStore.Deserialize("{}"));
+        Assert.Equal(checkpoint, ShiftCheckpointStore.Deserialize(json));
+        Assert.Throws<System.Text.Json.JsonException>(() => ShiftCheckpointStore.Deserialize("{}"));
         var individual = checkpoint with { GuestLuck = new[] { 38, 50 }, LuckGameUsed = false, TrickStreak = 2 };
         var restored = ShiftCheckpointStore.Deserialize(ShiftCheckpointStore.Serialize(individual));
-        Check.True(restored.GuestLuck!.SequenceEqual(individual.GuestLuck));
-        Check.True(restored.LuckGameUsed == false);
+        Assert.True(restored.GuestLuck!.SequenceEqual(individual.GuestLuck));
+        Assert.True(restored.LuckGameUsed == false);
         var config = new LuckConfig(50, 50, 0, 100, 0, 0, 8, 6, 10, 12, 2, 3);
         var luck = new LuckState(config, trickStreak: restored.TrickStreak);
-        Check.Equal(2, luck.Streak);
-        Check.Equal(2m, luck.Multiplier);
-        Check.Throws<ArgumentOutOfRangeException>(() =>
+        Assert.Equal(2, luck.Streak);
+        Assert.Equal(2m, luck.Multiplier);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
             ShiftCheckpointStore.Serialize(checkpoint with { TrickStreak = 4 }));
-        Check.Throws<ArgumentOutOfRangeException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
             ShiftCheckpointStore.Serialize(checkpoint with { GuestLuck = new[] { -1, 50 } }));
     }
 }

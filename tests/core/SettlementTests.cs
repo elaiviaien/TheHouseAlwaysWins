@@ -2,9 +2,10 @@ using House.Core;
 
 namespace House.Core.Checks;
 
-internal static class SettlementChecks
+public class SettlementTests
 {
-    public static void Payouts()
+    [Fact]
+    public void Payouts()
     {
         Hand dealer = HandOf(CardRank.Ten, CardRank.Eight);
         var cases = new[]
@@ -17,15 +18,15 @@ internal static class SettlementChecks
         foreach (var (hand, outcome, returned) in cases)
         {
             Settlement result = Settlement.Calculate(0, 5m, hand, dealer);
-            Check.Equal(outcome, result.Outcome);
-            Check.Equal(returned, result.Returned);
-            Check.Equal(0m, result.PlayerProfit + result.CasinoProfit);
+            Assert.Equal(outcome, result.Outcome);
+            Assert.Equal(returned, result.Returned);
+            Assert.Equal(0m, result.PlayerProfit + result.CasinoProfit);
         }
 
-        Check.Equal(0.025m, Settlement.Calculate(0, 0.01m, HandOf(CardRank.Ace, CardRank.King), dealer).Returned);
-        Check.Throws<ArgumentOutOfRangeException>(() => Settlement.ValidateStake(0));
-        Check.Throws<ArgumentOutOfRangeException>(() => Settlement.ValidateStake(-1));
-        Check.Throws<ArgumentOutOfRangeException>(() => Settlement.ValidateStake(0.001m));
+        Assert.Equal(0.025m, Settlement.Calculate(0, 0.01m, HandOf(CardRank.Ace, CardRank.King), dealer).Returned);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Settlement.ValidateStake(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Settlement.ValidateStake(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Settlement.ValidateStake(0.001m));
     }
 
     private static Hand HandOf(params CardRank[] ranks)

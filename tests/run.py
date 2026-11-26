@@ -1,4 +1,4 @@
-"""Run the console projects, then optionally validate the Godot client."""
+"""Run the C# tests, then optionally validate the Godot client."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -20,7 +20,7 @@ def main():
     if not projects:
         sys.exit("No check projects found.")
     for project in projects:
-        run("dotnet", "run", "--project", project.relative_to(ROOT))
+        run("dotnet", "test", project.relative_to(ROOT))
     if options.godot:
         run("dotnet", "build", "House.Game.csproj", "-warnaserror", "-p:IncludeGameChecks=true")
         run(options.godot, "--headless", "--path", ".", "--import")

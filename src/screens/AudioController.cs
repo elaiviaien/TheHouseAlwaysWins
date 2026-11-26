@@ -45,6 +45,14 @@ public partial class AudioController : Node
         _sfx.Play();
     }
 
+    public void StopPlayback()
+    {
+        _sfx.Stop();
+        _music.Stop();
+        _sfx.Stream = null;
+        _music.Stream = null;
+    }
+
     private void ApplyVolume()
     {
         bool muted = _settings?.Muted ?? false;

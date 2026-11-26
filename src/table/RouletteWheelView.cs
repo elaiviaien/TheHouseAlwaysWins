@@ -1,5 +1,6 @@
 using Godot;
 using House.Core.Modes;
+using House.Table.Logic;
 
 namespace House.Table;
 
@@ -11,10 +12,10 @@ public partial class RouletteWheelView : Node2D
     private readonly Node2D _rotor = new();
     private double _angle;
     private float _ballAngle = -Mathf.Pi / 2;
-    private float _speed = 1.1f;
-    private bool _spinning;
-    private bool _paused;
+    private bool _planning;
+    private bool _contact;
     private int _targetIndex;
+    private float _contactArc;
     private float _magnetCharge = 1f;
     private float _magnetHeat;
     private Tween? _settle;
@@ -40,14 +41,15 @@ public partial class RouletteWheelView : Node2D
         }
     }
 
-    public void ConfigurePlanning(int targetIndex, float charge, float heat, bool paused)
+    public void ConfigurePlanning(int targetIndex, WheelManipulation gesture)
     {
         _targetIndex = Math.Clamp(targetIndex, 0, 36);
-        _magnetCharge = Math.Clamp(charge, 0f, 1f);
-        _magnetHeat = Math.Clamp(heat, 0f, 1f);
-        _paused = paused;
-        if (!_spinning && _settle is null)
-            _speed = 0.85f;
+        _magnetCharge = (float)gesture.Charge;
+        _magnetHeat = (float)gesture.Heat;
+        _contact = gesture.Contact && gesture.Result is null;
+        _contactArc = (float)(gesture.ContactHalfWidth * Math.Tau);
+        _angle = -gesture.Phase * Math.Tau;
+        _rotor.Rotation = (float)_angle;
         QueueRedraw();
     }
 
@@ -57,35 +59,32 @@ public partial class RouletteWheelView : Node2D
         if (idx < 0)
             return;
         _settle?.Kill();
-        double target = -idx * Math.Tau / 37 + Math.Tau * 2;
-        while (target < _angle + Math.Tau)
-            target += Math.Tau;
+        double target = -idx * Math.Tau / 37;
+        while (target > _angle - Math.Tau)
+            target -= Math.Tau;
         float ballStart = _ballAngle;
-        _spinning = false;
+        _planning = false;
         _settle = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         _settle.TweenMethod(Callable.From<double>(v => { _angle = v; _rotor.Rotation = (float)_angle; QueueRedraw(); }), _angle, target, 1.05);
-        _settle.TweenMethod(Callable.From<float>(v => { _ballAngle = v; QueueRedraw(); }), ballStart, -Mathf.Pi / 2, 1.05);
+        _settle.TweenMethod(Callable.From<float>(v => { _ballAngle = v; QueueRedraw(); }), ballStart, -Mathf.Pi / 2 + Mathf.Tau * 2, 1.05);
     }
 
     public void ResetSpin()
     {
         _settle?.Kill();
         _settle = null;
-        _spinning = true;
-        _speed = 1.25f;
+        _planning = true;
+        _ballAngle = -Mathf.Pi / 2;
     }
 
-    public override void _Process(double delta)
+    public void SetPaused(bool paused)
     {
-        if (_paused)
+        if (_settle is not { } settle || !settle.IsValid())
             return;
-        if (_spinning)
-        {
-            _angle += delta * _speed;
-            _ballAngle = (float)(-_angle * 1.65 - Math.PI / 2);
-            _rotor.Rotation = (float)_angle;
-            QueueRedraw();
-        }
+        if (paused)
+            settle.Pause();
+        else
+            settle.Play();
     }
 
     public override void _Draw()
@@ -106,11 +105,6 @@ public partial class RouletteWheelView : Node2D
             Color color = number == 0 ? new Color("1e4d3b") : RouletteGame.IsRed(number) ? new Color("b03a2e") : new Color("211c27");
             DrawColoredPolygon(points.ToArray(), color);
 
-            // Highlight golden magnet target sector (±2 neighbors)
-            int dist = Math.Abs(index - _targetIndex);
-            dist = Math.Min(dist, 37 - dist);
-            if (dist <= 2)
-                DrawArc(Vector2.Zero, 155, (float)start, (float)(start + Math.Tau / 37), 8, new Color("f4c553"), 5f, true);
         }
 
         DrawCircle(Vector2.Zero, 100, new Color("1e4d3b"));
@@ -119,17 +113,23 @@ public partial class RouletteWheelView : Node2D
         DrawArc(Vector2.Zero, 35, 0, Mathf.Tau, 48, Gold, 2, true);
 
         // Magnet charge & heat rings
-        DrawArc(Vector2.Zero, 68, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _magnetCharge, 48, new Color("53c7a2"), 4, true);
-        if (_magnetHeat > 0.01f)
-            DrawArc(Vector2.Zero, 58, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _magnetHeat, 48, new Color("e05246"), 4, true);
+        if (_planning)
+        {
+            float center = (float)(_targetIndex * Math.Tau / 37 - Math.PI / 2 + _angle);
+            DrawArc(Vector2.Zero, 157, center - _contactArc, center + _contactArc, 24, new Color("f4c553"), 5, true);
+            DrawArc(Vector2.Zero, 68, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _magnetCharge, 48, Gold, 4, true);
+            if (_magnetHeat > 0.01f)
+                DrawArc(Vector2.Zero, 58, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * _magnetHeat, 48, new Color("e05246"), 4, true);
+        }
 
         Vector2 ball = new Vector2(Mathf.Cos(_ballAngle), Mathf.Sin(_ballAngle)) * 114;
         DrawCircle(ball + new Vector2(2, 3), 7, new Color("12101a88"));
         DrawCircle(ball, 6, Cream);
 
         // Top pointer
-        DrawLine(new Vector2(-8, -176), new Vector2(0, -160), Gold, 3, true);
-        DrawLine(new Vector2(8, -176), new Vector2(0, -160), Gold, 3, true);
+        Color pointer = _planning && _contact ? Cream : Gold;
+        DrawLine(new Vector2(-8, -176), new Vector2(0, -160), pointer, 3, true);
+        DrawLine(new Vector2(8, -176), new Vector2(0, -160), pointer, 3, true);
     }
 
     public override void _ExitTree() => _settle?.Kill();

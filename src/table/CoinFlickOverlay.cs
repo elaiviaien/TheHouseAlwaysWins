@@ -8,6 +8,7 @@ namespace House.Table;
 
 public partial class CoinFlickOverlay : PanelContainer
 {
+    private const float AimLength = 110f;
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
     private int _seed;
@@ -15,13 +16,22 @@ public partial class CoinFlickOverlay : PanelContainer
     private CoinFlick _game = null!;
     private Label _status = null!;
     private Label _score = null!;
+    private Label _aimHelp = null!;
     private CheckButton _bankToggle = null!;
     private HSlider _angleSlider = null!;
     private HSlider _powerSlider = null!;
     private Button _shootBtn = null!;
     private Button _selectBtn = null!;
     private Control _boardCanvas = null!;
+    private Button _pauseButton = null!;
+    private Texture2D? _boardTexture;
+    private Texture2D? _cupTexture;
+    private Texture2D? _coinTexture;
+    private FlickPoint? _dragOrigin;
+    private Vector2 _pull;
     private bool _paused;
+
+    private bool CanAim => !_paused && _game is { State: FlickState.Aiming, Actor: 0 };
 
     public event Action? Closed;
     public event Action<string>? SfxRequested;
@@ -41,16 +51,25 @@ public partial class CoinFlickOverlay : PanelContainer
         root.AddChild(NoirTheme.Heading("Фішки на сукні", 24));
         _score = NoirTheme.Body("", 16, NoirTheme.Gold);
         _status = NoirTheme.Body("", 15, NoirTheme.Muted);
+        _aimHelp = NoirTheme.Body("", 15, NoirTheme.Cream);
+        _aimHelp.CustomMinimumSize = new Vector2(0, 22);
         root.AddChild(_score);
         root.AddChild(_status);
+        root.AddChild(_aimHelp);
 
+        _boardTexture = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-board-v1.png");
+        _cupTexture = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-cup-v1.png");
+        _coinTexture = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-token-v1.png");
         _boardCanvas = new Control
         {
+            Name = "FlickBoard",
             CustomMinimumSize = new Vector2(720, 340),
             SizeFlagsVertical = SizeFlags.ExpandFill,
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
         _boardCanvas.Draw += DrawBoard;
+        _boardCanvas.GuiInput += HandleBoardInput;
+        _boardCanvas.Resized += _boardCanvas.QueueRedraw;
         root.AddChild(_boardCanvas);
 
         var controls = new HBoxContainer();
@@ -64,12 +83,12 @@ public partial class CoinFlickOverlay : PanelContainer
         controls.AddChild(_bankToggle);
 
         controls.AddChild(new Label { Text = "Кут:" });
-        _angleSlider = new HSlider { MinValue = 0, MaxValue = 6.28, Step = 0.05, Value = 0.2, CustomMinimumSize = new Vector2(160, 28) };
+        _angleSlider = new HSlider { MinValue = 0, MaxValue = Math.Tau, Step = 0.01, Value = 0.2, CustomMinimumSize = new Vector2(160, 28) };
         _angleSlider.ValueChanged += _ => _boardCanvas.QueueRedraw();
         controls.AddChild(_angleSlider);
 
         controls.AddChild(new Label { Text = "Сила:" });
-        _powerSlider = new HSlider { MinValue = 0.1, MaxValue = 1.0, Step = 0.05, Value = 0.55, CustomMinimumSize = new Vector2(130, 28) };
+        _powerSlider = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.01, Value = 0.55, CustomMinimumSize = new Vector2(130, 28) };
         _powerSlider.ValueChanged += _ => _boardCanvas.QueueRedraw();
         controls.AddChild(_powerSlider);
 
@@ -82,16 +101,17 @@ public partial class CoinFlickOverlay : PanelContainer
         nav.AddThemeConstantOverride("separation", 10);
         var retry = NoirTheme.StyleSecondary(new Button { Text = "Нова партія", CustomMinimumSize = new Vector2(130, 40) }, 14);
         retry.Pressed += () => { _seed += 11; StartMatch(); };
-        var pause = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(110, 40) }, 14);
-        pause.Pressed += () => { _paused = !_paused; _game.Paused = _paused; Render(); };
+        _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(130, 40) }, 14);
+        _pauseButton.Pressed += TogglePause;
         var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(130, 40) }, 14);
         back.Pressed += () => Closed?.Invoke();
         nav.AddChild(retry);
-        nav.AddChild(pause);
+        nav.AddChild(_pauseButton);
         nav.AddChild(back);
         root.AddChild(nav);
 
         StartMatch();
+        _selectBtn.GrabFocus();
     }
 
     public override void _Process(double delta)
@@ -112,7 +132,105 @@ public partial class CoinFlickOverlay : PanelContainer
             Godot.FileAccess.GetFileAsString("res://src/table/config/coin-flick.json"), JsonOpts)!;
         _game = new CoinFlick(_config, new SeededRandom(_seed));
         _game.Start();
+        _powerSlider.MinValue = _config.MinimumPower;
         _paused = false;
+        CancelDrag();
+    }
+
+    private void TogglePause()
+    {
+        _paused = !_paused;
+        _game.Paused = _paused;
+        CancelDrag();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMWindowFocusOut && _dragOrigin is not null)
+            CancelDrag();
+    }
+
+    public override void _Input(InputEvent input)
+    {
+        if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        {
+            TogglePause();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    private void HandleBoardInput(InputEvent input)
+    {
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click)
+        {
+            BeginDrag(click.Position);
+            return;
+        }
+        if (_dragOrigin is not { } origin || input is not InputEventMouse mouse)
+            return;
+
+        if (mouse is not InputEventMouseMotion && mouse is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+            return;
+
+        var (board, scale) = GetBoardGeometry();
+        _pull = new Vector2((float)origin.X, (float)origin.Y) - (mouse.Position - board.Position) / scale;
+        _boardCanvas.AcceptEvent();
+        if (mouse is InputEventMouseMotion)
+        {
+            Render();
+            _boardCanvas.QueueRedraw();
+            return;
+        }
+
+        Vector2 shot = _pull;
+        CancelDrag();
+        if (shot.Length() < AimLength * _config.MinimumPower || !CanAim)
+            return;
+
+        double angle = Mathf.PosMod(shot.Angle(), Mathf.Tau);
+        double power = Math.Min(1, shot.Length() / AimLength);
+        _angleSlider.Value = angle;
+        _powerSlider.Value = power;
+        FireShot(angle, power);
+    }
+
+    private void BeginDrag(Vector2 position)
+    {
+        if (!CanAim)
+            return;
+
+        var (board, scale) = GetBoardGeometry();
+        FlickCoin? closest = null;
+        float nearest = Math.Max(14f, (float)_config.Radius * scale);
+        foreach (FlickCoin coin in _game.Coins)
+        {
+            if (!coin.Available || (!_game.CanSelect && coin.Id != _game.Selected))
+                continue;
+            Vector2 center = board.Position + new Vector2((float)coin.Position.X, (float)coin.Position.Y) * scale;
+            float distance = center.DistanceTo(position);
+            if (distance < nearest)
+            {
+                nearest = distance;
+                closest = coin;
+            }
+        }
+
+        if (closest is null)
+            return;
+
+        _game.Select(closest.Id);
+        Vector2 point = (position - board.Position) / scale;
+        _dragOrigin = new FlickPoint(point.X, point.Y);
+        _pull = Vector2.Zero;
+        _boardCanvas.AcceptEvent();
+        Render();
+        _boardCanvas.QueueRedraw();
+    }
+
+    private void CancelDrag()
+    {
+        _dragOrigin = null;
+        _pull = Vector2.Zero;
         Render();
         _boardCanvas.QueueRedraw();
     }
@@ -129,11 +247,13 @@ public partial class CoinFlickOverlay : PanelContainer
         _boardCanvas.QueueRedraw();
     }
 
-    private void FireShot()
+    private void FireShot() => FireShot(_angleSlider.Value, _powerSlider.Value);
+
+    private void FireShot(double angle, double power)
     {
-        if (_paused || _game.State != FlickState.Aiming || _game.Actor != 0)
+        if (!CanAim)
             return;
-        if (_game.Shoot(new FlickShot(_game.Selected, _angleSlider.Value, _powerSlider.Value, _bankToggle.ButtonPressed)))
+        if (_game.Shoot(new FlickShot(_game.Selected, angle, power, _bankToggle.ButtonPressed)))
             SfxRequested?.Invoke("chips");
         Render();
         _boardCanvas.QueueRedraw();
@@ -141,30 +261,40 @@ public partial class CoinFlickOverlay : PanelContainer
 
     private void Render()
     {
-        _score.Text = $"Рахунок: Ви {_game.PlayerScore} — {_game.OpponentScore} {_game.Opponent.Title} (ціль {_config.TargetScore}) · Стан: {_game.State}";
+        string turn = _game.State switch
+        {
+            FlickState.Rolling => "Фішка рухається",
+            FlickState.OpponentThinking => "Хід суперника",
+            FlickState.Aiming => "Ваш хід",
+            _ => "Партію завершено"
+        };
+        _score.Text = $"Рахунок: Ви {_game.PlayerScore} · {_game.Opponent.Title} {_game.OpponentScore} (ціль {_config.TargetScore}) · {turn}";
         _status.Text = _paused ? "Пауза · фізика зупинена." : _game.Reason;
-        bool canAim = !_paused && _game.State == FlickState.Aiming && _game.Actor == 0;
-        _shootBtn.Disabled = !canAim;
-        _selectBtn.Disabled = !_game.CanSelect;
+        _aimHelp.Text = CanAim ? "Потягніть фішку назад і відпустіть. Або задайте кут і силу повзунками." : "";
+        _pauseButton.Text = _paused ? "Продовжити" : "Пауза";
+        _shootBtn.Disabled = !CanAim || _dragOrigin is not null;
+        _selectBtn.Disabled = !_game.CanSelect || _dragOrigin is not null;
+        _angleSlider.Editable = _powerSlider.Editable = CanAim && _dragOrigin is null;
+        _bankToggle.Disabled = !CanAim || _dragOrigin is not null;
+    }
+
+    private (Rect2 Board, float Scale) GetBoardGeometry()
+    {
+        Vector2 native = new((float)_config.Width, (float)_config.Height);
+        Vector2 size = _boardCanvas.Size;
+        float scale = Math.Min(size.X / native.X, size.Y / native.Y);
+        Vector2 drawn = native * scale;
+        return (new Rect2((size - drawn) / 2, drawn), scale);
     }
 
     private void DrawBoard()
     {
         if (_game is null || _config is null)
             return;
-        Vector2 size = _boardCanvas.Size;
-        float sx = (float)(size.X / _config.Width);
-        float sy = (float)(size.Y / _config.Height);
-        float scale = Math.Min(sx, sy);
-        Vector2 origin = new((size.X - (float)_config.Width * scale) * 0.5f, (size.Y - (float)_config.Height * scale) * 0.5f);
-
-        var boardTex = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-board-v1.png");
-        var cupTex = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-cup-v1.png");
-        var tokenTex = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-token-v1.png");
-
-        var boardRect = new Rect2(origin, new Vector2((float)_config.Width * scale, (float)_config.Height * scale));
-        if (boardTex is not null)
-            _boardCanvas.DrawTextureRect(boardTex, boardRect, false);
+        var (boardRect, scale) = GetBoardGeometry();
+        Vector2 origin = boardRect.Position;
+        if (_boardTexture is not null)
+            _boardCanvas.DrawTextureRect(_boardTexture, boardRect, false);
         else
             _boardCanvas.DrawRect(boardRect, new Color(0.05f, 0.16f, 0.11f, 1f));
 
@@ -172,8 +302,8 @@ public partial class CoinFlickOverlay : PanelContainer
         {
             Vector2 pos = origin + new Vector2((float)cup.Center.X, (float)cup.Center.Y) * scale;
             float r = (float)cup.Radius * scale;
-            if (cupTex is not null)
-                _boardCanvas.DrawTextureRect(cupTex, new Rect2(pos - new Vector2(r, r), new Vector2(r * 2, r * 2)), false);
+            if (_cupTexture is not null)
+                _boardCanvas.DrawTextureRect(_cupTexture, new Rect2(pos - new Vector2(r, r), new Vector2(r * 2, r * 2)), false);
             else
                 _boardCanvas.DrawCircle(pos, r, new Color(0.25f, 0.22f, 0.16f, 1f));
         }
@@ -185,18 +315,26 @@ public partial class CoinFlickOverlay : PanelContainer
             Vector2 pos = origin + new Vector2((float)coin.Position.X, (float)coin.Position.Y) * scale;
             float r = (float)_config.Radius * scale;
             bool selected = coin.Id == _game.Selected && _game.Actor == 0;
-            if (tokenTex is not null)
-                _boardCanvas.DrawTextureRect(tokenTex, new Rect2(pos - new Vector2(r, r), new Vector2(r * 2, r * 2)), false, selected ? new Color("ffe184") : Colors.White);
+            if (_coinTexture is not null)
+                _boardCanvas.DrawTextureRect(_coinTexture, new Rect2(pos - new Vector2(r, r), new Vector2(r * 2, r * 2)), false, selected ? new Color("ffe184") : Colors.White);
             else
                 _boardCanvas.DrawCircle(pos, r, selected ? NoirTheme.Gold : new Color(0.85f, 0.85f, 0.82f, 1f));
             if (selected)
                 _boardCanvas.DrawArc(pos, r + 3, 0, Mathf.Tau, 28, NoirTheme.Gold, 2f, true);
 
-            if (selected && _game.State == FlickState.Aiming)
+            if (selected && CanAim)
             {
-                Vector2 dir = new((float)Math.Cos(_angleSlider.Value), (float)Math.Sin(_angleSlider.Value));
-                float len = (float)(_powerSlider.Value * 110.0) * scale;
-                _boardCanvas.DrawLine(pos, pos + dir * len, NoirTheme.Gold, 2.5f);
+                Vector2 aim = _dragOrigin is null
+                    ? Vector2.FromAngle((float)_angleSlider.Value) * (float)_powerSlider.Value * AimLength
+                    : _pull.LimitLength(AimLength);
+                if (!aim.IsZeroApprox())
+                {
+                    Vector2 tip = pos + aim * scale;
+                    Vector2 arrow = aim.Normalized() * 9;
+                    _boardCanvas.DrawLine(pos, tip, NoirTheme.Gold, 2.5f, true);
+                    _boardCanvas.DrawLine(tip, tip - arrow.Rotated(0.5f), NoirTheme.Gold, 2.5f, true);
+                    _boardCanvas.DrawLine(tip, tip - arrow.Rotated(-0.5f), NoirTheme.Gold, 2.5f, true);
+                }
             }
         }
     }

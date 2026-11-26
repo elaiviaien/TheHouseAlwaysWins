@@ -44,7 +44,7 @@ public partial class MinigameCatalogScreen : PanelContainer
         foreach (string group in groups)
         {
             string captured = group;
-            var btn = new Button { Text = captured };
+            var btn = NoirTheme.StyleSecondary(new Button { Text = captured }, 14);
             btn.Pressed += () => { _selectedGroup = captured; RenderList(); };
             filterBar.AddChild(btn);
         }
@@ -56,7 +56,7 @@ public partial class MinigameCatalogScreen : PanelContainer
         scroll.AddChild(_listBox);
         root.AddChild(scroll);
 
-        var back = new Button { Text = "До меню", CustomMinimumSize = new Vector2(140, 42) };
+        var back = NoirTheme.StyleSecondary(new Button { Text = "До меню", CustomMinimumSize = new Vector2(150, 44) });
         back.Pressed += () => Closed?.Invoke();
         root.AddChild(back);
 
@@ -105,7 +105,7 @@ public partial class MinigameCatalogScreen : PanelContainer
                 row.AddChild(col);
 
                 string id = entry.Id;
-                var launch = new Button { Text = "Запустити", CustomMinimumSize = new Vector2(120, 40) };
+                var launch = NoirTheme.StylePrimary(new Button { Text = "Запустити", CustomMinimumSize = new Vector2(138, 44) }, 15);
                 launch.Pressed += () => MinigameSelected?.Invoke(id);
                 row.AddChild(launch);
 

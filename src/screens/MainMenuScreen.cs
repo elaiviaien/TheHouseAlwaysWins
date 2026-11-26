@@ -54,10 +54,10 @@ public partial class MainMenuScreen : PanelContainer
         box.AddChild(NoirTheme.Heading("The House Always Wins", 32));
         box.AddChild(NoirTheme.Body("Нуарна зміна круп'є: блекджек, рулетка, кості, трюки й удача.", 15, NoirTheme.Muted));
 
-        _startButton = AddAction(box, "Нова гра", OnNewGamePressed);
+        _startButton = AddAction(box, "Нова гра", OnNewGamePressed, primary: true);
 
         if (_hasCheckpoint)
-            AddAction(box, "Продовжити зміну", () => ContinueShiftRequested?.Invoke());
+            AddAction(box, "Продовжити зміну", () => ContinueShiftRequested?.Invoke(), accent: true);
 
         AddAction(box, "Навчання", () => TutorialRequested?.Invoke());
         AddAction(box, "Як грати", () => GuideRequested?.Invoke());
@@ -86,9 +86,15 @@ public partial class MainMenuScreen : PanelContainer
             StartShiftRequested?.Invoke();
     }
 
-    private static Button AddAction(VBoxContainer parent, string text, Action callback)
+    private static Button AddAction(VBoxContainer parent, string text, Action callback, bool primary = false, bool accent = false)
     {
-        var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, 44) };
+        var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, primary ? 50 : 44) };
+        if (primary)
+            NoirTheme.StylePrimary(button, 18);
+        else if (accent)
+            NoirTheme.StyleAccent(button, 16);
+        else
+            NoirTheme.StyleSecondary(button, 16);
         button.Pressed += callback;
         parent.AddChild(button);
         return button;

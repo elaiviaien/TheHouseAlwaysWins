@@ -38,7 +38,7 @@ public partial class FirstGameGuideScreen : PanelContainer
         for (int i = 0; i < _guide.Lessons.Length; i++)
         {
             int idx = i;
-            var tab = new Button { Text = $"{i + 1}. {_guide.Lessons[i].Title}" };
+            var tab = NoirTheme.StyleSecondary(new Button { Text = $"{i + 1}. {_guide.Lessons[i].Title}" }, 14);
             tab.Pressed += () => { _index = idx; Render(); };
             toc.AddChild(tab);
         }
@@ -62,9 +62,9 @@ public partial class FirstGameGuideScreen : PanelContainer
 
         var nav = new HBoxContainer();
         nav.AddThemeConstantOverride("separation", 10);
-        _prev = new Button { Text = "Назад", CustomMinimumSize = new Vector2(120, 40) };
-        _next = new Button { Text = "Далі", CustomMinimumSize = new Vector2(120, 40) };
-        var close = new Button { Text = "До меню", CustomMinimumSize = new Vector2(120, 40) };
+        _prev = NoirTheme.StyleSecondary(new Button { Text = "Назад", CustomMinimumSize = new Vector2(130, 44) });
+        _next = NoirTheme.StylePrimary(new Button { Text = "Далі", CustomMinimumSize = new Vector2(150, 44) }, 16);
+        var close = NoirTheme.StyleSecondary(new Button { Text = "До меню", CustomMinimumSize = new Vector2(130, 44) });
         _prev.Pressed += () => { _index = Math.Max(0, _index - 1); Render(); };
         _next.Pressed += () => { _index = Math.Min(_guide.Lessons.Length - 1, _index + 1); Render(); };
         close.Pressed += () => Closed?.Invoke();
@@ -135,7 +135,7 @@ public partial class FirstGameGuideScreen : PanelContainer
                 };
                 var imgCol = new VBoxContainer();
                 imgCol.AddChild(thumb);
-                var zoomBtn = new Button { Text = "Збільшити" };
+                var zoomBtn = NoirTheme.StyleSecondary(new Button { Text = "Збільшити" }, 13);
                 string caption = card.Title;
                 zoomBtn.Pressed += () =>
                 {

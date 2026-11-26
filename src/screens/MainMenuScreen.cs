@@ -25,14 +25,26 @@ public partial class MainMenuScreen : PanelContainer
 
     public override void _Ready()
     {
-        NoirTheme.StyleFullScreen(this, 36);
+        AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        SetAnchorsPreset(LayoutPreset.FullRect);
+
+        var bg = new TextureRect
+        {
+            Texture = NoirTheme.LoadTexture("res://assets/art/reference/table-noir-v1.png"),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            Modulate = new Color(0.55f, 0.55f, 0.58f, 1f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        bg.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(bg);
 
         var center = new CenterContainer();
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
         var card = new PanelContainer { CustomMinimumSize = new Vector2(460, 0) };
-        card.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(NoirTheme.CardBg, 28));
+        card.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("111513eb"), 28));
         center.AddChild(card);
 
         var box = new VBoxContainer();

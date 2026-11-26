@@ -56,7 +56,7 @@ public partial class CoinFlickOverlay : PanelContainer
         var controls = new HBoxContainer();
         controls.AddThemeConstantOverride("separation", 10);
 
-        _selectBtn = new Button { Text = "Інша фішка", CustomMinimumSize = new Vector2(120, 38) };
+        _selectBtn = NoirTheme.StyleSecondary(new Button { Text = "Інша фішка", CustomMinimumSize = new Vector2(130, 42) }, 14);
         _selectBtn.Pressed += CycleCoin;
         controls.AddChild(_selectBtn);
 
@@ -73,18 +73,18 @@ public partial class CoinFlickOverlay : PanelContainer
         _powerSlider.ValueChanged += _ => _boardCanvas.QueueRedraw();
         controls.AddChild(_powerSlider);
 
-        _shootBtn = new Button { Text = "Запустити фішку", CustomMinimumSize = new Vector2(150, 38) };
+        _shootBtn = NoirTheme.StylePrimary(new Button { Text = "Запустити фішку", CustomMinimumSize = new Vector2(180, 44) }, 16);
         _shootBtn.Pressed += FireShot;
         controls.AddChild(_shootBtn);
         root.AddChild(controls);
 
         var nav = new HBoxContainer();
         nav.AddThemeConstantOverride("separation", 10);
-        var retry = new Button { Text = "Нова партія", CustomMinimumSize = new Vector2(130, 38) };
+        var retry = NoirTheme.StyleSecondary(new Button { Text = "Нова партія", CustomMinimumSize = new Vector2(130, 40) }, 14);
         retry.Pressed += () => { _seed += 11; StartMatch(); };
-        var pause = new Button { Text = "Пауза", CustomMinimumSize = new Vector2(110, 38) };
+        var pause = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(110, 40) }, 14);
         pause.Pressed += () => { _paused = !_paused; _game.Paused = _paused; Render(); };
-        var back = new Button { Text = "Назад", CustomMinimumSize = new Vector2(120, 38) };
+        var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(130, 40) }, 14);
         back.Pressed += () => Closed?.Invoke();
         nav.AddChild(retry);
         nav.AddChild(pause);

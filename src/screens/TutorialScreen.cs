@@ -60,10 +60,10 @@ public partial class TutorialScreen : PanelContainer
 
         var nav = new HBoxContainer();
         nav.AddThemeConstantOverride("separation", 12);
-        _prev = new Button { Text = "Назад", CustomMinimumSize = new Vector2(120, 42) };
-        _next = new Button { Text = "Далі", CustomMinimumSize = new Vector2(160, 42) };
-        var skip = new Button { Text = "Почати зміну одразу", CustomMinimumSize = new Vector2(190, 42) };
-        var menu = new Button { Text = "До меню", CustomMinimumSize = new Vector2(120, 42) };
+        _prev = NoirTheme.StyleSecondary(new Button { Text = "Назад", CustomMinimumSize = new Vector2(120, 46) });
+        _next = NoirTheme.StylePrimary(new Button { Text = "Далі", CustomMinimumSize = new Vector2(180, 46) }, 17);
+        var skip = NoirTheme.StyleAccent(new Button { Text = "Почати зміну одразу", CustomMinimumSize = new Vector2(200, 46) });
+        var menu = NoirTheme.StyleSecondary(new Button { Text = "До меню", CustomMinimumSize = new Vector2(120, 46) });
 
         _prev.Pressed += () => { _step = Math.Max(0, _step - 1); Render(); };
         _next.Pressed += () =>

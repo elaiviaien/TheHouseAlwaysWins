@@ -25,13 +25,15 @@ public partial class FirstTable : PanelContainer
     // Visual stage nodes
     private Control _stage = null!;
     private GuestPortraitActor[] _portraits = new GuestPortraitActor[3];
-    private PanelContainer[] _seatPlates = new PanelContainer[3];
+    private Panel[] _seatPlates = new Panel[3];
     private Label[] _seatLabels = new Label[3];
     private ChipStackActor[] _chipStacks = new ChipStackActor[3];
     private Control _cardsLayer = null!;
     private readonly Dictionary<string, CardView> _cardViews = new();
     private CardView? _peekCardView;
+    private Panel _dealerBadgePanel = null!;
     private Label _dealerTotalBadge = null!;
+    private Panel _briefingPanel = null!;
     private Label _briefingBanner = null!;
     private Control _swapGaugeBar = null!;
     private ColorRect _swapQuietRect = null!;
@@ -168,68 +170,105 @@ public partial class FirstTable : PanelContainer
         _stage.AddChild(botShade);
         _stage.AddChild(goldLine);
 
-        // 2. Guest portraits, nameplates, and chip stacks (3 seats)
+        // 2. Guest portraits, fixed-height nameplates, and chip stacks (3 seats)
         Color[] chipColors = { new("b03a2e"), new("2e6bb0"), new("2e8b57") };
         float[] seatX = { 240f, 640f, 1040f };
         for (int seat = 0; seat < 3; seat++)
         {
-            var portrait = new GuestPortraitActor { Seat = seat, Position = new Vector2(seatX[seat], 162) };
+            var portrait = new GuestPortraitActor { Seat = seat, Position = new Vector2(seatX[seat], 158) };
             _stage.AddChild(portrait);
             _portraits[seat] = portrait;
 
-            var plate = new PanelContainer
+            var plate = new Panel
             {
-                Position = new Vector2(seatX[seat] - 145, 240),
-                Size = new Vector2(290, 44),
+                Position = new Vector2(seatX[seat] - 155, 232),
+                Size = new Vector2(310, 40),
                 MouseFilter = MouseFilterEnum.Ignore
             };
-            plate.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("12101ad8"), 8));
-            var lbl = NoirTheme.Body("", 14, new Color("efe6d0"));
-            lbl.HorizontalAlignment = HorizontalAlignment.Center;
+            plate.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("12101ae8"), 0));
+            var lbl = new Label
+            {
+                Position = new Vector2(8, 2),
+                Size = new Vector2(294, 36),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                ClipText = true,
+                MouseFilter = MouseFilterEnum.Ignore
+            };
+            lbl.AddThemeFontSizeOverride("font_size", 14);
+            lbl.AddThemeColorOverride("font_color", NoirTheme.Cream);
             plate.AddChild(lbl);
             _stage.AddChild(plate);
             _seatPlates[seat] = plate;
             _seatLabels[seat] = lbl;
 
-            var chips = new ChipStackActor { ChipColor = chipColors[seat], Position = new Vector2(seatX[seat] + 112, 318) };
+            var chips = new ChipStackActor { ChipColor = chipColors[seat], Position = new Vector2(seatX[seat] + 122, 336) };
             _stage.AddChild(chips);
             _chipStacks[seat] = chips;
         }
 
-        // 3. Playing cards layer + dealer total badge + peek card preview
+        // 3. Playing cards layer + dealer total badge + swap gauge
         _cardsLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
         _cardsLayer.SetAnchorsPreset(LayoutPreset.FullRect);
         _stage.AddChild(_cardsLayer);
 
-        _dealerTotalBadge = NoirTheme.Heading("", 18);
-        _dealerTotalBadge.Position = new Vector2(460, 456);
-        _dealerTotalBadge.Size = new Vector2(360, 28);
-        _dealerTotalBadge.HorizontalAlignment = HorizontalAlignment.Center;
-        _stage.AddChild(_dealerTotalBadge);
+        _dealerBadgePanel = new Panel
+        {
+            Position = new Vector2(460, 424),
+            Size = new Vector2(360, 30),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _dealerBadgePanel.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("12101ad8"), 0));
+        _dealerTotalBadge = new Label
+        {
+            Position = new Vector2(8, 0),
+            Size = new Vector2(344, 30),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _dealerTotalBadge.AddThemeFontSizeOverride("font_size", 15);
+        _dealerTotalBadge.AddThemeColorOverride("font_color", NoirTheme.Gold);
+        _dealerBadgePanel.AddChild(_dealerTotalBadge);
+        _stage.AddChild(_dealerBadgePanel);
 
         // Swap quiet-window gauge (shown during blackjack client turns)
-        _swapGaugeBar = new Control { Position = new Vector2(440, 616), Size = new Vector2(400, 14), Visible = false };
-        _swapGaugeBar.AddChild(new ColorRect { Size = new Vector2(400, 14), Color = new Color("12101acc") });
-        _swapQuietRect = new ColorRect { Position = new Vector2(160, 0), Size = new Vector2(88, 14), Color = new Color("d9a441cc") };
+        _swapGaugeBar = new Control { Position = new Vector2(440, 594), Size = new Vector2(400, 16), Visible = false };
+        _swapGaugeBar.AddChild(new ColorRect { Size = new Vector2(400, 16), Color = new Color("12101ae0") });
+        _swapQuietRect = new ColorRect { Position = new Vector2(160, 0), Size = new Vector2(88, 16), Color = new Color("d9a441ee") };
         _swapGaugeBar.AddChild(_swapQuietRect);
-        _swapCursorRect = new ColorRect { Position = new Vector2(0, -3), Size = new Vector2(6, 20), Color = Colors.White };
+        _swapCursorRect = new ColorRect { Position = new Vector2(0, -3), Size = new Vector2(6, 22), Color = Colors.White };
         _swapGaugeBar.AddChild(_swapCursorRect);
         _stage.AddChild(_swapGaugeBar);
 
         // 4. Roulette Wheel & Dice Actors (centered on felt)
-        _wheelView = new RouletteWheelView { Position = new Vector2(640, 466), Visible = false };
+        _wheelView = new RouletteWheelView { Position = new Vector2(640, 456), Scale = new Vector2(0.90f, 0.90f), Visible = false };
         _stage.AddChild(_wheelView);
 
-        _diceActor = new DiceTableActor { Position = new Vector2(640, 460), Visible = false };
+        _diceActor = new DiceTableActor { Position = new Vector2(640, 452), Visible = false };
         _stage.AddChild(_diceActor);
 
-        // 5. Briefing / Shift Summary center panel
-        _briefingBanner = NoirTheme.Heading("", 20);
-        _briefingBanner.Position = new Vector2(240, 360);
-        _briefingBanner.Size = new Vector2(800, 170);
-        _briefingBanner.HorizontalAlignment = HorizontalAlignment.Center;
-        _briefingBanner.VerticalAlignment = VerticalAlignment.Center;
-        _stage.AddChild(_briefingBanner);
+        // 5. Briefing / Shift Summary center card
+        _briefingPanel = new Panel
+        {
+            Position = new Vector2(310, 336),
+            Size = new Vector2(660, 180),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _briefingPanel.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("111513ec"), 16, NoirTheme.Gold));
+        _briefingBanner = new Label
+        {
+            Position = new Vector2(20, 14),
+            Size = new Vector2(620, 152),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _briefingBanner.AddThemeFontSizeOverride("font_size", 20);
+        _briefingBanner.AddThemeColorOverride("font_color", NoirTheme.Gold);
+        _briefingPanel.AddChild(_briefingBanner);
+        _stage.AddChild(_briefingPanel);
 
         // 6. Dealer animated hands foreground
         _handActor = new DealerHandActor();
@@ -238,74 +277,84 @@ public partial class FirstTable : PanelContainer
         // 7. Top HUD bar (Heading, Stats, Boss & Crowd ProgressBars)
         _heading = NoirTheme.Heading("The House Always Wins", 22);
         _heading.Position = new Vector2(24, 10);
-        _heading.Size = new Vector2(760, 32);
+        _heading.Size = new Vector2(740, 32);
         _stage.AddChild(_heading);
 
-        _statsLabel = NoirTheme.Body("", 15, new Color("efe6d0"));
+        _statsLabel = NoirTheme.Body("", 14, NoirTheme.Cream);
         _statsLabel.Position = new Vector2(24, 46);
-        _statsLabel.Size = new Vector2(780, 38);
+        _statsLabel.Size = new Vector2(740, 36);
         _stage.AddChild(_statsLabel);
 
         _bossLabel = NoirTheme.Body("Гнів боса: 0/100", 13, new Color("f0b468"));
-        _bossLabel.Position = new Vector2(835, 10);
-        _bossLabel.Size = new Vector2(200, 20);
+        _bossLabel.Position = new Vector2(790, 12);
+        _bossLabel.Size = new Vector2(210, 20);
         _stage.AddChild(_bossLabel);
 
-        _bossBar = CreateGaugeBar(new Vector2(835, 32), new Vector2(195, 16), new Color("d96b38"));
+        _bossBar = CreateGaugeBar(new Vector2(790, 36), new Vector2(205, 16), new Color("d96b38"));
         _stage.AddChild(_bossBar);
 
-        _crowdLabel = NoirTheme.Body("Підозра залу: 0/100", 13, new Color("e8d290"));
-        _crowdLabel.Position = new Vector2(1055, 10);
-        _crowdLabel.Size = new Vector2(200, 20);
+        _crowdLabel = NoirTheme.Body("Підозра: 0/100", 13, new Color("e8d290"));
+        _crowdLabel.Position = new Vector2(1015, 12);
+        _crowdLabel.Size = new Vector2(245, 20);
+        _crowdLabel.ClipText = true;
         _stage.AddChild(_crowdLabel);
 
-        _crowdBar = CreateGaugeBar(new Vector2(1055, 32), new Vector2(195, 16), new Color("c94a4a"));
+        _crowdBar = CreateGaugeBar(new Vector2(1015, 36), new Vector2(240, 16), new Color("c94a4a"));
         _stage.AddChild(_crowdBar);
 
         // 8. Consequence Toast / Round Result Strip
-        var toastPanel = new PanelContainer { Position = new Vector2(28, 634), Size = new Vector2(1224, 30), MouseFilter = MouseFilterEnum.Ignore };
-        toastPanel.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("12101acc"), ContentMarginLeft = 10, ContentMarginRight = 10 });
-        _toastLabel = NoirTheme.Body("", 14, NoirTheme.Gold);
-        _toastLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        var toastPanel = new Panel { Position = new Vector2(28, 628), Size = new Vector2(1224, 32), MouseFilter = MouseFilterEnum.Ignore };
+        toastPanel.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("12101ae0"), 0, new Color("554629aa")));
+        _toastLabel = new Label
+        {
+            Position = new Vector2(12, 2),
+            Size = new Vector2(1200, 28),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipText = true,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _toastLabel.AddThemeFontSizeOverride("font_size", 14);
+        _toastLabel.AddThemeColorOverride("font_color", NoirTheme.Gold);
         toastPanel.AddChild(_toastLabel);
         _stage.AddChild(toastPanel);
 
         // 9. Bottom Dock (TrickBar + Main Actions)
-        var dock = new VBoxContainer { Position = new Vector2(28, 678), Size = new Vector2(1224, 110) };
+        var dock = new VBoxContainer { Position = new Vector2(28, 678), Size = new Vector2(1224, 112) };
         dock.AddThemeConstantOverride("separation", 8);
         _stage.AddChild(dock);
 
         _trickBar = new HBoxContainer();
-        _trickBar.AddThemeConstantOverride("separation", 8);
+        _trickBar.AddThemeConstantOverride("separation", 10);
         dock.AddChild(_trickBar);
 
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 10);
         dock.AddChild(actions);
 
-        _advance = new Button { Text = "Почати зміну", CustomMinimumSize = new Vector2(0, 44), SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _peek = new Button { Text = "Підглянути", CustomMinimumSize = new Vector2(128, 44) };
-        _swap = new Button { Text = "Підміна", CustomMinimumSize = new Vector2(118, 44) };
-        _pause = new Button { Text = "Пауза", CustomMinimumSize = new Vector2(118, 44) };
+        _advance = NoirTheme.StylePrimary(new Button { Text = "Почати зміну", CustomMinimumSize = new Vector2(0, 48), SizeFlagsHorizontal = SizeFlags.ExpandFill }, 18);
+        _peek = NoirTheme.StyleSecondary(new Button { Text = "Підглянути", CustomMinimumSize = new Vector2(138, 48) }, 15);
+        _swap = NoirTheme.StyleAccent(new Button { Text = "Підміна", CustomMinimumSize = new Vector2(128, 48) }, 15);
+        _pause = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(118, 48) }, 15);
         actions.AddChild(_advance);
         actions.AddChild(_peek);
         actions.AddChild(_swap);
         actions.AddChild(_pause);
 
-        _reorderBtn = AddTrickButton("Перекласти нагору", MoveBottomToTop);
-        _sectorBtn = AddTrickButton("Сектор: 0", CycleRouletteSector);
-        _magnetBtn = AddTrickButton("Магніт (тримати)", null);
+        _reorderBtn = AddTrickButton("Перекласти нагору", MoveBottomToTop, accent: false);
+        _sectorBtn = AddTrickButton("Сектор: 0", CycleRouletteSector, accent: false);
+        _magnetBtn = AddTrickButton("Магніт (тримати)", null, accent: true);
         _magnetBtn.ButtonDown += () => { if (!_paused) _magnetHeld = true; };
         _magnetBtn.ButtonUp += () => { _magnetHeld = false; Render(); };
 
-        _rimBtn = AddTrickButton("Бортик 1 · Грань 1", CycleDiceRim);
-        _diceHoldBtn = AddTrickButton("Кидок (тримати)", null);
+        _rimBtn = AddTrickButton("Бортик 1 · Грань 1", CycleDiceRim, accent: false);
+        _diceHoldBtn = AddTrickButton("Кидок (тримати)", null, accent: true);
         _diceHoldBtn.ButtonDown += () => { if (!_paused) _diceHeld = true; };
         _diceHoldBtn.ButtonUp += () => { _diceHeld = false; Render(); };
 
-        _slotBtn = AddTrickButton("Автомат (удача)", PlaySlotLuck);
-        _coinBtn = AddTrickButton("Монетка (удача)", PlayCoinLuck);
-        _menuBtn = AddTrickButton("До меню", () => ExitToMenuRequested?.Invoke());
+        _slotBtn = AddTrickButton("Автомат (удача)", PlaySlotLuck, accent: false);
+        _coinBtn = AddTrickButton("Монетка (удача)", PlayCoinLuck, accent: false);
+        _menuBtn = AddTrickButton("До меню", () => ExitToMenuRequested?.Invoke(), accent: false);
 
         _advance.Pressed += Advance;
         _peek.Pressed += PeekBottom;
@@ -321,9 +370,13 @@ public partial class FirstTable : PanelContainer
         return bar;
     }
 
-    private Button AddTrickButton(string text, Action? callback)
+    private Button AddTrickButton(string text, Action? callback, bool accent = false)
     {
-        var btn = new Button { Text = text, CustomMinimumSize = new Vector2(0, 36) };
+        var btn = new Button { Text = text, CustomMinimumSize = new Vector2(0, 38) };
+        if (accent)
+            NoirTheme.StyleAccent(btn, 14);
+        else
+            NoirTheme.StyleSecondary(btn, 14);
         if (callback is not null)
             btn.Pressed += callback;
         _trickBar.AddChild(btn);
@@ -849,20 +902,20 @@ public partial class FirstTable : PanelContainer
             }
         }
 
-        // Dealer cards centered at y = 490
+        // Dealer cards centered at y = 466
         int dealerSlots = round.DealerCards.Count + (round.DealerCardHidden ? 1 : 0);
         float dealerBaseX = 640 - (dealerSlots * 46) / 2f - 20;
         for (int c = 0; c < round.DealerCards.Count; c++)
         {
             string key = $"d-{c}";
             keep.Add(key);
-            PlaceCard(key, round.DealerCards[c], new Vector2(dealerBaseX + c * 46, 490), shoe, c * 0.06);
+            PlaceCard(key, round.DealerCards[c], new Vector2(dealerBaseX + c * 46, 466), shoe, c * 0.06);
         }
         if (round.DealerCardHidden)
         {
             string key = "d-hidden";
             keep.Add(key);
-            PlaceCard(key, null, new Vector2(dealerBaseX + round.DealerCards.Count * 46, 490), shoe, 0.12);
+            PlaceCard(key, null, new Vector2(dealerBaseX + round.DealerCards.Count * 46, 466), shoe, 0.12);
         }
 
         foreach (string stale in _cardViews.Keys.Where(k => !keep.Contains(k)).ToArray())
@@ -944,14 +997,15 @@ public partial class FirstTable : PanelContainer
                     continue;
 
                 float x = SeatX(seat);
-                _portraits[seat].Position = new Vector2(x, 162);
+                _portraits[seat].Position = new Vector2(x, 158);
                 _portraits[seat].SetMood(mood);
-                _seatPlates[seat].Position = new Vector2(x - 145, 240);
-                _chipStacks[seat].Position = new Vector2(x + 114, 318);
+                _seatPlates[seat].Position = new Vector2(x - 155, 232);
+                _seatPlates[seat].Size = new Vector2(310, 40);
+                _chipStacks[seat].Position = new Vector2(x + 122, 336);
 
                 bool activeSeat = bjSnap?.ActiveSeat == seat;
-                var plateStyle = NoirTheme.PanelStyle(new Color(activeSeat ? "241d12e8" : "12101ad8"), 8);
-                plateStyle.BorderColor = activeSeat ? new Color("f4c553") : new Color("554629aa");
+                var plateStyle = NoirTheme.PanelStyle(new Color(activeSeat ? "261e12f0" : "12101ae8"), 0);
+                plateStyle.BorderColor = activeSeat ? new Color("f4c553") : new Color("6b5630cc");
                 plateStyle.BorderWidthBottom = activeSeat ? 3 : 1;
                 _seatPlates[seat].AddThemeStyleboxOverride("panel", plateStyle);
 
@@ -989,22 +1043,22 @@ public partial class FirstTable : PanelContainer
             _wheelView.Visible = showWheel;
             _diceActor.Visible = showDice;
             _cardsLayer.Visible = showBj;
-            _dealerTotalBadge.Visible = showBj;
+            _dealerBadgePanel.Visible = showBj;
             _swapGaugeBar.Visible = showBj && bjSnap!.Phase == RoundPhase.ClientTurns;
 
             if (showBj)
             {
                 SyncVisualCards(bjSnap!);
-                _dealerTotalBadge.Text = bjSnap!.DealerTotal is int dt ? $"Рука дилера: {dt}" : (bjSnap.DealerCards.Count > 0 ? "Рука дилера (одна карта прихована)" : "Ставки прийнято — роздайте карти");
+                _dealerTotalBadge.Text = bjSnap!.DealerTotal is int dt ? $"Рука дилера: {dt}" : (bjSnap.DealerCards.Count > 0 ? "Рука дилера (1 карта прихована)" : "Ставки прийнято — роздайте карти");
                 if (_timing is not null && _swapGaugeBar.Visible)
                 {
                     QuietWindow qw = _timing.WindowFor(_swapRepetitions, extended: ExtendedTiming, gloves: false);
                     _swapQuietRect.Position = new Vector2((float)(qw.Start * 400.0), 0);
-                    _swapQuietRect.Size = new Vector2((float)((qw.End - qw.Start) * 400.0), 14);
+                    _swapQuietRect.Size = new Vector2((float)((qw.End - qw.Start) * 400.0), 16);
                 }
             }
 
-            _briefingBanner.Visible = !_roundActive || _shiftFinished;
+            _briefingPanel.Visible = !_roundActive || _shiftFinished;
             if (_shiftFinished && _report is not null)
                 _briefingBanner.Text = $"Підсумок зміни «{_shiftName}»\nПрибуток казино: {_shiftProfit:0.##} / {_profitTarget:0.##}\nЗароблено круп'є: +{_report.Earned:0.##} (баланс {_report.ClosingWallet:0.##})";
             else if (!_roundActive)

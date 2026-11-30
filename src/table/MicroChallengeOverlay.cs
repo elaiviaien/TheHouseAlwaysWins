@@ -13,6 +13,18 @@ public partial class MicroChallengeOverlay : PanelContainer
     private readonly MicroInput _input;
     private readonly string _title;
     private readonly bool _inShift;
+    private readonly bool _assisted;
+    private readonly bool _easyBounce;
+    private bool _started;
+    private Button _readyButton = null!;
+    private Label? _gazeSignal;
+    private Button? _memoryConfirm;
+    private Button? _memoryErase;
+
+    private sealed record AssistRules(double HoldSeconds, double GazePeriod, double GazeSafeSeconds,
+        double WarningSeconds, double ExposureLimit, int BounceNodes, double BounceRadius,
+        double BounceDwell, double BounceSeconds);
+    internal MicroChallenge Challenge => _challenge;
     private readonly string _successAction;
     private readonly Func<bool, string>? _recordFailure;
     private int _seed;
@@ -44,13 +56,16 @@ public partial class MicroChallengeOverlay : PanelContainer
     public bool? Result => _challenge is { Finished: true } ? _challenge.Success : null;
 
     public MicroChallengeOverlay(MicroInput input, string title, int seed = 53, bool inShift = false,
-        string successAction = "До столу", Func<bool, string>? recordFailure = null)
+        string successAction = "До столу", Func<bool, string>? recordFailure = null,
+        bool assisted = false, bool easyBounce = false)
     {
         _input = input;
         _title = title;
         _inShift = inShift;
         _successAction = successAction;
         _recordFailure = recordFailure;
+        _assisted = assisted;
+        _easyBounce = easyBounce;
         _seed = seed;
     }
 
@@ -87,6 +102,12 @@ public partial class MicroChallengeOverlay : PanelContainer
         _board.VerticalAlignment = VerticalAlignment.Center;
         _board.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         var stageBody = new VBoxContainer();
+        if (_input == MicroInput.Hold)
+        {
+            _gazeSignal = NoirTheme.Heading("", 42);
+            _gazeSignal.HorizontalAlignment = HorizontalAlignment.Center;
+            stageBody.AddChild(_gazeSignal);
+        }
         stageBody.AddChild(_board);
         stageBox.AddChild(stageBody);
         root.AddChild(stageBox);
@@ -141,8 +162,24 @@ public partial class MicroChallengeOverlay : PanelContainer
         _controls.AddThemeConstantOverride("separation", 12);
         root.AddChild(_controls);
 
+        if (_input == MicroInput.Memory)
+        {
+            var memoryActions = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            memoryActions.AddThemeConstantOverride("separation", 12);
+            _memoryErase = NoirTheme.StyleSecondary(new Button { Text = "Стерти цифру" });
+            _memoryErase.Pressed += () => { _challenge.EraseMemoryDigit(); Render(); };
+            _memoryConfirm = NoirTheme.StylePrimary(new Button { Text = "Підтвердити код" });
+            _memoryConfirm.Pressed += () => { _challenge.ConfirmMemory(); Render(); };
+            memoryActions.AddChild(_memoryErase);
+            memoryActions.AddChild(_memoryConfirm);
+            root.AddChild(memoryActions);
+        }
+
         var nav = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         nav.AddThemeConstantOverride("separation", 12);
+        _readyButton = NoirTheme.StylePrimary(new Button { Text = "Готовий", CustomMinimumSize = new Vector2(160, 46) });
+        _readyButton.Pressed += Begin;
+        nav.AddChild(_readyButton);
         var retry = NoirTheme.StyleSecondary(new Button { Text = "Ще раз", CustomMinimumSize = new Vector2(130, 42) });
         retry.Pressed += () => { _seed += 13; StartChallenge(); };
         _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(140, 42) });
@@ -162,7 +199,7 @@ public partial class MicroChallengeOverlay : PanelContainer
 
     public override void _Process(double delta)
     {
-        if (_challenge is null || _challenge.Finished)
+        if (!_started || _challenge is null || _challenge.Finished)
             return;
         _challenge.Tick(delta, _paused);
         if (_challenge.Finished)
@@ -183,6 +220,32 @@ public partial class MicroChallengeOverlay : PanelContainer
 
     public override void _Input(InputEvent input)
     {
+        if (!_started)
+            return;
+
+        if (_input == MicroInput.Memory && !_paused && !_challenge.Finished && input is InputEventKey memoryKey)
+        {
+            int digit = memoryKey.Keycode switch
+            {
+                Key.Key1 or Key.Kp1 => 0, Key.Key2 or Key.Kp2 => 1,
+                Key.Key3 or Key.Kp3 => 2, Key.Key4 or Key.Kp4 => 3,
+                _ => -1
+            };
+            if (digit >= 0 || memoryKey.Keycode == Key.Backspace)
+            {
+                GetViewport().SetInputAsHandled();
+                if (memoryKey.Pressed && !memoryKey.Echo)
+                {
+                    if (digit >= 0)
+                        _challenge.Submit(digit);
+                    else
+                        _challenge.EraseMemoryDigit();
+                    Render();
+                }
+                return;
+            }
+        }
+
         if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
             TogglePause();
@@ -190,7 +253,7 @@ public partial class MicroChallengeOverlay : PanelContainer
             return;
         }
 
-        if (_traceSurface is null || _paused || _challenge.Finished)
+        if (!_started || _traceSurface is null || _paused || _challenge.Finished)
             return;
 
         if (!_tracePointer && _challenge.Holding && input is InputEventKey key)
@@ -225,12 +288,41 @@ public partial class MicroChallengeOverlay : PanelContainer
     {
         var cfg = JsonSerializer.Deserialize<MicroChallengeConfig>(
             Godot.FileAccess.GetFileAsString("res://src/table/config/micro-challenges.json"), JsonOpts)!;
+        if ((_assisted && _input == MicroInput.Hold) || _easyBounce)
+        {
+            var rules = JsonSerializer.Deserialize<AssistRules>(
+                Godot.FileAccess.GetFileAsString("res://src/table/config/micro-challenge-assists.json"), JsonOpts)!;
+            cfg = _easyBounce
+                ? cfg with
+                {
+                    ForgivingTrace = true,
+                    Depth = cfg.Depth with { TraceNodes = rules.BounceNodes, TraceRadius = rules.BounceRadius,
+                        TraceDwell = rules.BounceDwell, TraceSeconds = rules.BounceSeconds }
+                }
+                : cfg with
+                {
+                    HoldSeconds = rules.HoldSeconds, GazePeriod = rules.GazePeriod,
+                    GazeSafeSeconds = rules.GazeSafeSeconds,
+                    Depth = cfg.Depth with { WarningSeconds = rules.WarningSeconds, ExposureLimit = rules.ExposureLimit }
+                };
+        }
         _challenge = new MicroChallenge(_input, cfg, new SeededRandom(_seed));
+        _started = false;
         _paused = false;
         _tracePointer = false;
         _failureFeedback = null;
         RebuildControls();
         Render();
+        _readyButton.GrabFocus();
+    }
+
+    private void Begin()
+    {
+        if (_started)
+            return;
+        _started = true;
+        Render();
+        (_holdButton ?? _traceGrab ?? _timingButton ?? _choices.FirstOrDefault())?.GrabFocus();
     }
 
     private void RebuildControls()
@@ -303,6 +395,37 @@ public partial class MicroChallengeOverlay : PanelContainer
 
     private void Render()
     {
+        _readyButton.Visible = !_started;
+        _controls.Visible = _pauseButton.Visible = _timeBar.Visible = _started;
+        if (_gazeSignal is not null)
+            _gazeSignal.Visible = _started;
+        if (_holdProgress is not null && _holdProgressLabel is not null)
+            _holdProgress.Visible = _holdProgressLabel.Visible = _started;
+        if (_memoryConfirm is not null && _memoryErase is not null)
+        {
+            _memoryConfirm.Visible = _memoryErase.Visible = _started && !_challenge.Preview && !_challenge.Finished;
+            _memoryConfirm.Disabled = _paused || !_challenge.MemoryReady;
+            _memoryErase.Disabled = _paused || _challenge.Step == 0;
+        }
+        if (!_started)
+        {
+            _metricBar.Hide();
+            _metricLabel.Hide();
+            _status.Text = "Таймер почнеться після «Готовий».";
+            _board.Text = _input switch
+            {
+                MicroInput.Hold => "● Тримайте, поки гість відвернувся. Відпустіть на жовтий сигнал і чекайте на зелений.",
+                MicroInput.Memory => "Запам’ятайте чотири цифри. Введіть їх по порядку та підтвердьте код.",
+                MicroInput.Track => "Запам’ятайте місце десятки. Стежте за картою й оберіть її нову позицію.",
+                MicroInput.Search => "Запам’ятайте ставки. Оберіть змінений стос і вкажіть його початкову суму.",
+                MicroInput.Trace when _easyBounce => "Проведіть фішку через три точки. Можна відпустити і продовжити з того самого місця.",
+                MicroInput.Trace => "Візьміть фішку, ведіть по лінії й затримуйтеся на кожній точці.",
+                MicroInput.Timing => "Подавайте імпульс, коли мітка заходить у золотий сектор.",
+                _ => "Виконайте вправу за підказкою."
+            };
+            return;
+        }
+
         if (Result is false && _failureFeedback is null && _recordFailure is not null)
             _failureFeedback = _recordFailure(_challenge.Exposure >= _challenge.Rules.ExposureLimit);
 
@@ -325,7 +448,7 @@ public partial class MicroChallengeOverlay : PanelContainer
         }
         for (int i = 0; i < _choices.Count; i++)
         {
-            _choices[i].Disabled = _paused || _challenge.Preview || _challenge.Finished;
+            _choices[i].Disabled = _paused || _challenge.Preview || _challenge.Finished || _challenge.MemoryReady;
             _choices[i].Text = _input switch
             {
                 MicroInput.Search when _challenge.Step == 0 => $"Стос {i + 1}",
@@ -338,6 +461,13 @@ public partial class MicroChallengeOverlay : PanelContainer
         _timingSurface?.QueueRedraw();
         RenderTrack();
         _board.Modulate = _paused ? Colors.Transparent : Colors.White;
+        if (_gazeSignal is not null)
+        {
+            _gazeSignal.Visible = !_paused && !_challenge.Finished;
+            _gazeSignal.Text = !_challenge.SafeGaze ? "■  Зачекайте" : _challenge.GazeWarning ? "▲  Відпустіть" : "●  Тримайте";
+            _gazeSignal.AddThemeColorOverride("font_color", !_challenge.SafeGaze ? new Color("ff8a80") :
+                _challenge.GazeWarning ? NoirTheme.Gold : new Color("71dfad"));
+        }
 
         if (_paused)
         {
@@ -375,7 +505,8 @@ public partial class MicroChallengeOverlay : PanelContainer
             MicroInput.Hold => "Гість відвернувся. Утримуйте кнопку.",
             MicroInput.Memory => _challenge.Elapsed < _challenge.ObserveSeconds
                 ? "Запам'ятайте порядок:   " + string.Join("   ·   ", _challenge.Sequence.Select(n => n + 1))
-                : "Відтворіть порядок кнопками нижче.",
+                : $"Код ({_challenge.Step}/4)   " + string.Join("   ", Enumerable.Range(0, _challenge.Sequence.Count)
+                    .Select(i => i < _challenge.Step ? (_challenge.MemoryAnswer[i] + 1).ToString() : "＿")),
             MicroInput.Track when _challenge.FacesVisible => "Запам'ятайте, де лежить десятка.",
             MicroInput.Track when _challenge.TrackReady => "Оберіть нову позицію десятки.",
             MicroInput.Track => "Стежте за перестановкою карт.",

@@ -24,6 +24,9 @@ public partial class CoinFlickOverlay : PanelContainer
     private Button _selectBtn = null!;
     private Control _boardCanvas = null!;
     private Button _pauseButton = null!;
+    private Button _readyButton = null!;
+    private Button _retryButton = null!;
+    private HBoxContainer _controls = null!;
     private Texture2D? _boardTexture;
     private Texture2D? _cupTexture;
     private Texture2D? _coinTexture;
@@ -72,7 +75,7 @@ public partial class CoinFlickOverlay : PanelContainer
         _boardCanvas.Resized += _boardCanvas.QueueRedraw;
         root.AddChild(_boardCanvas);
 
-        var controls = new HBoxContainer();
+        var controls = _controls = new HBoxContainer();
         controls.AddThemeConstantOverride("separation", 10);
 
         _selectBtn = NoirTheme.StyleSecondary(new Button { Text = "Інша фішка", CustomMinimumSize = new Vector2(130, 42) }, 14);
@@ -99,8 +102,11 @@ public partial class CoinFlickOverlay : PanelContainer
 
         var nav = new HBoxContainer();
         nav.AddThemeConstantOverride("separation", 10);
-        var retry = NoirTheme.StyleSecondary(new Button { Text = "Нова партія", CustomMinimumSize = new Vector2(130, 40) }, 14);
-        retry.Pressed += () => { _seed += 11; StartMatch(); };
+        var retry = _retryButton = NoirTheme.StyleSecondary(new Button { Text = "Нова партія", CustomMinimumSize = new Vector2(130, 40) }, 14);
+        retry.Pressed += () => { _seed += 11; ShowInstructions(); };
+        _readyButton = NoirTheme.StylePrimary(new Button { Text = "Готовий", CustomMinimumSize = new Vector2(130, 44) });
+        _readyButton.Pressed += StartMatch;
+        nav.AddChild(_readyButton);
         _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(130, 40) }, 14);
         _pauseButton.Pressed += TogglePause;
         var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(130, 40) }, 14);
@@ -110,8 +116,23 @@ public partial class CoinFlickOverlay : PanelContainer
         nav.AddChild(back);
         root.AddChild(nav);
 
-        StartMatch();
-        _selectBtn.GrabFocus();
+        ShowInstructions();
+    }
+
+    private void ShowInstructions()
+    {
+        _dragOrigin = null;
+        _pull = Vector2.Zero;
+        _game = null!;
+        _readyButton.Show();
+        _retryButton.Hide();
+        _pauseButton.Hide();
+        _controls.Hide();
+        _score.Text = "";
+        _status.Text = "Виберіть фішку. Потягніть її назад і відпустіть, щоб спрямувати в лунку.";
+        _aimHelp.Text = "Можна також обрати кут і силу повзунками. Рикошет потрібно заявити перед ударом.";
+        _boardCanvas.QueueRedraw();
+        _readyButton.GrabFocus();
     }
 
     public override void _Process(double delta)
@@ -134,7 +155,12 @@ public partial class CoinFlickOverlay : PanelContainer
         _game.Start();
         _powerSlider.MinValue = _config.MinimumPower;
         _paused = false;
+        _readyButton.Hide();
+        _retryButton.Show();
+        _pauseButton.Show();
+        _controls.Show();
         CancelDrag();
+        _selectBtn.GrabFocus();
     }
 
     private void TogglePause()
@@ -152,7 +178,7 @@ public partial class CoinFlickOverlay : PanelContainer
 
     public override void _Input(InputEvent input)
     {
-        if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        if (_game is not null && input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
             TogglePause();
             GetViewport().SetInputAsHandled();

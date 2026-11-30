@@ -1,0 +1,11 @@
+{
+  "holdSeconds": 0.85,
+  "gazePeriod": 2.2,
+  "gazeSafeSeconds": 1.65,
+  "warningSeconds": 0.5,
+  "exposureLimit": 0.55,
+  "bounceNodes": 3,
+  "bounceRadius": 0.24,
+  "bounceDwell": 0.08,
+  "bounceSeconds": 25
+}

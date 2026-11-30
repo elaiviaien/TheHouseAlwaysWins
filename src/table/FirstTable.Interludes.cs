@@ -56,7 +56,7 @@ public partial class FirstTable
             {
                 string eventType = exposed && exposureEvent is not null ? exposureEvent : "micro-challenge-fail";
                 return RecordTrickFailure(eventType, $"exercise-{_shiftIndex}-{_completedRounds}-{attempt}", "Вправу не пройдено.");
-            });
+            }, assisted: ExtendedTiming, easyBounce: _activeGame == CasinoGameType.Dice);
         game.SfxRequested += ForwardInterludeSound;
         game.Closed += () =>
         {

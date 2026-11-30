@@ -21,6 +21,7 @@ public partial class DeckCheckOverlay : PanelContainer
     private Button _pauseButton = null!;
     private Button _retryButton = null!;
     private bool _paused;
+    private Button _readyButton = null!;
 
     public event Action? Closed;
     public event Action<string>? SfxRequested;
@@ -68,7 +69,10 @@ public partial class DeckCheckOverlay : PanelContainer
         var nav = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         nav.AddThemeConstantOverride("separation", 12);
         _retryButton = NoirTheme.StylePrimary(new Button { Text = "Ще раз", CustomMinimumSize = new Vector2(150, 44) }, 16);
-        _retryButton.Pressed += () => { _seed += 7; StartNew(); };
+        _retryButton.Pressed += () => { _seed += 7; ShowInstructions(); };
+        _readyButton = NoirTheme.StylePrimary(new Button { Text = "Готовий", CustomMinimumSize = new Vector2(150, 44) }, 16);
+        _readyButton.Pressed += StartNew;
+        nav.AddChild(_readyButton);
         _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(140, 44) });
         _pauseButton.Pressed += TogglePause;
         var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(150, 44) });
@@ -78,7 +82,20 @@ public partial class DeckCheckOverlay : PanelContainer
         nav.AddChild(back);
         root.AddChild(nav);
 
-        StartNew();
+        ShowInstructions();
+    }
+
+    private void ShowInstructions()
+    {
+        _check = null!;
+        _readyButton.Show();
+        _timerBar.Hide();
+        _fanStage.Hide();
+        _optionsBox.Hide();
+        _pauseButton.Hide();
+        _retryButton.Hide();
+        _status.Text = "Запам’ятайте карти однієї масті. Коли віяло закриється, оберіть карту, якої бракувало.";
+        _readyButton.GrabFocus();
     }
 
     public override void _Process(double delta)
@@ -93,7 +110,7 @@ public partial class DeckCheckOverlay : PanelContainer
 
     public override void _UnhandledKeyInput(InputEvent input)
     {
-        if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        if (_check is not null && input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
             TogglePause();
             GetViewport().SetInputAsHandled();
@@ -113,6 +130,12 @@ public partial class DeckCheckOverlay : PanelContainer
             Godot.FileAccess.GetFileAsString("res://src/table/config/deck-check.json"), JsonOpts)!;
         _check = new DeckSpreadCheck(_config, new SeededRandom(_seed), _extended);
         _paused = false;
+        _readyButton.Hide();
+        _timerBar.Show();
+        _fanStage.Show();
+        _optionsBox.Show();
+        _pauseButton.Show();
+        _retryButton.Show();
         SfxRequested?.Invoke("deck");
         RebuildFanCards();
         BuildAnswers();

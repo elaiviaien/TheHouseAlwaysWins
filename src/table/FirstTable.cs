@@ -397,7 +397,8 @@ public partial class FirstTable : PanelContainer
         Seed = checkpoint.Seed;
         _ledger = new DealerLedger(checkpoint.DealerBalance);
         BeginShift(checkpoint.ShiftIndex, checkpoint.CasinoProfit, checkpoint.CompletedRounds,
-            checkpoint.DealerLuck, checkpoint.ClientLuck, checkpoint.BossAnger, checkpoint.CrowdSuspicion);
+            checkpoint.DealerLuck, checkpoint.ClientLuck, checkpoint.BossAnger, checkpoint.CrowdSuspicion,
+            applyStartRelief: checkpoint.StartsNewShift ?? checkpoint.CompletedRounds == 0);
         _luckGameUsedThisRound = true;
         Render();
     }
@@ -426,6 +427,17 @@ public partial class FirstTable : PanelContainer
             _magnetHeld = _diceHeld = false;
     }
 
+    public override void _Input(InputEvent input)
+    {
+        if (_interlude is not null || input is not InputEventKey { Keycode: Key.Space } key)
+            return;
+
+        // Own both press and release so the focused button cannot advance a second time.
+        GetViewport().SetInputAsHandled();
+        if (key.Pressed && !key.Echo && !_paused)
+            Advance();
+    }
+
     public override void _UnhandledKeyInput(InputEvent input)
     {
         if (_interlude is not null)
@@ -434,11 +446,6 @@ public partial class FirstTable : PanelContainer
         if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false } && _shiftStarted)
         {
             TogglePause();
-            GetViewport().SetInputAsHandled();
-        }
-        else if (input is InputEventKey { Keycode: Key.Space, Pressed: true, Echo: false } && !_paused)
-        {
-            Advance();
             GetViewport().SetInputAsHandled();
         }
     }
@@ -527,7 +534,7 @@ public partial class FirstTable : PanelContainer
     }
 
     private void BeginShift(int shiftIndex, decimal startingProfit, int completedRounds,
-        int? dealerLuck, int? guestLuck, int bossAnger, int crowdSuspicion)
+        int? dealerLuck, int? guestLuck, int bossAnger, int crowdSuspicion, bool applyStartRelief = true)
     {
         _shiftIndex = Math.Clamp(shiftIndex, 0, _progression!.Shifts.Length - 1);
         ShiftSettings settings = _progression.ForShift(_shiftIndex);
@@ -561,7 +568,9 @@ public partial class FirstTable : PanelContainer
         if (dealerLuck is int dl && guestLuck is int gl)
             _luck.ApplyModifier(dl - _luck.DealerLuck, gl - _luck.ClientLuck, "Відновлено удачу зі збереження.");
 
-        _risk = _riskBalance!.StartShift(Read<RiskSettings>("risk/config/first-shift.json"), shiftIndex: _shiftIndex);
+        RiskSettings riskSettings = Read<RiskSettings>("risk/config/first-shift.json");
+        _risk = _riskBalance!.StartShift(riskSettings, _shiftIndex, Math.Min(bossAnger, riskSettings.Maximum),
+            Math.Min(crowdSuspicion, riskSettings.Maximum), applyStartRelief);
         _recovery = new RiskRecoveryTracker(_riskBalance.Recovery);
         _report = null;
         _peekedBottom = null;
@@ -779,7 +788,8 @@ public partial class FirstTable : PanelContainer
         decimal profit = _shiftFinished && nextShift != _shiftIndex ? 0m : _shiftProfit;
         CheckpointSaved?.Invoke(new ShiftCheckpoint(
             nextShift, Seed, rounds, profit, _ledger.Balance,
-            _luck?.DealerLuck ?? 50, _luck?.ClientLuck ?? 50, _risk?.Boss ?? 0, _risk?.Crowd ?? 0));
+            _luck?.DealerLuck ?? 50, _luck?.ClientLuck ?? 50, _risk?.Boss ?? 0, _risk?.Crowd ?? 0,
+            StartsNewShift: nextShift != _shiftIndex));
     }
 
     private void PeekBottom()
@@ -931,6 +941,7 @@ public partial class FirstTable : PanelContainer
         _cardViews.Clear();
         if (_peekCardView is not null)
         {
+            _peekCardView.Hide();
             _peekCardView.QueueFree();
             _peekCardView = null;
         }
@@ -975,6 +986,9 @@ public partial class FirstTable : PanelContainer
             _cardViews.Remove(stale);
         }
 
+        if (_peekedBottom is { } peeked && _bjRound?.IsCardInDeck(peeked) != true)
+            _peekedBottom = null;
+
         if (_peekedBottom is not null)
         {
             if (_peekCardView is null)
@@ -989,6 +1003,7 @@ public partial class FirstTable : PanelContainer
         }
         else if (_peekCardView is not null)
         {
+            _peekCardView.Hide();
             _peekCardView.QueueFree();
             _peekCardView = null;
         }

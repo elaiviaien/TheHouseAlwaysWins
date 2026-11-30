@@ -27,6 +27,8 @@ public sealed class BlackjackRound
         return _deck.PeekTop();
     }
 
+    public bool IsCardInDeck(Card card) => _deck.Contains(card);
+
     public Card PeekBottomCard()
     {
         RequireTrickPhase();

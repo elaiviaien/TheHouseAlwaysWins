@@ -23,7 +23,8 @@ public sealed record ShiftCheckpoint(
     int DealerLuck,
     int ClientLuck,
     int BossAnger,
-    int CrowdSuspicion);
+    int CrowdSuspicion,
+    bool? StartsNewShift = null);
 
 public static class ShiftCheckpointStore
 {

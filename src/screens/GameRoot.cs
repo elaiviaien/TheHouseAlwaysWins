@@ -78,6 +78,11 @@ public partial class GameRoot : Control
     {
         _playerSettings = settings;
         _audio.ApplySettings(settings);
+        bool fullscreen = DisplayServer.WindowGetMode() is
+            DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+        if (fullscreen != settings.Fullscreen)
+            DisplayServer.WindowSetMode(settings.Fullscreen
+                ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
     }
 
     private void SetScreen(Control screen)

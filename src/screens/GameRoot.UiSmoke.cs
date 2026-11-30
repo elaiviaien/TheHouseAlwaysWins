@@ -10,6 +10,27 @@ public partial class GameRoot
 {
     private async Task CheckPolishedInputs()
     {
+        FirstTable keyboardTable = ShowTable(null, CasinoGameType.Blackjack);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        SendKey(Key.Space, true);
+        SendKey(Key.Space, true, echo: true);
+        SendKey(Key.Space, false);
+        ButtonControl(keyboardTable, "Роздати карти");
+        SendKey(Key.Space, true);
+        SendKey(Key.Space, false);
+        ButtonControl(keyboardTable, "Зіграти хід гостя · Марта");
+        GD.Print("SMOKE: PASS Space advances exactly once per press");
+
+        FirstTable savedRisk = ShowTable(new ShiftCheckpoint(1, 19, 1, 0, 0, 50, 50, 54, 76), null, saveProgress: false);
+        if (!HasText(savedRisk, text => text == "Гнів боса  54/100") ||
+            !HasText(savedRisk, text => text == "Підозра гостей  76/100"))
+            throw new InvalidOperationException("Continuing a shift changed the saved risk.");
+        savedRisk.RestoreCheckpoint(new ShiftCheckpoint(1, 19, 0, 0, 0, 50, 50, 54, 76, StartsNewShift: true));
+        if (!HasText(savedRisk, text => text == "Гнів боса  54/100") ||
+            !HasText(savedRisk, text => text == "Підозра гостей  61/100"))
+            throw new InvalidOperationException("The following shift did not apply exactly one crowd relief.");
+        GD.Print("SMOKE: PASS risk survives restore and new-shift relief applies once");
+
         async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         async Task WaitUntil(Func<bool> condition, string message)
         {
@@ -20,9 +41,31 @@ public partial class GameRoot
                 throw new InvalidOperationException(message);
         }
 
+        LaunchFromCatalog("micro-Memory");
+        var memory = _screenHost.GetChild<MicroChallengeOverlay>(0);
+        StartExercise(memory);
+        await WaitUntil(() => !memory.Challenge.Preview, "Memory never accepted input.");
+        foreach (int digit in memory.Challenge.Sequence)
+        {
+            Key key = (Key)((int)Key.Key1 + digit);
+            SendKey(key, true);
+            SendKey(key, true, echo: true);
+            SendKey(key, false);
+        }
+        if (!memory.Challenge.MemoryReady || memory.Result is not null)
+            throw new InvalidOperationException("Fast input did not collect exactly four digits.");
+        ButtonControl(memory, "Підтвердити код").EmitSignal(Button.SignalName.Pressed);
+        if (memory.Result is not true)
+            throw new InvalidOperationException("The four correct digits did not pass.");
+        GD.Print("SMOKE: PASS rapid memory input records four digits before confirmation");
+
         LaunchFromCatalog("micro-Hold");
         Control hold = _screenHost.GetChild<Control>(0);
         await Frame();
+        await ToSignal(GetTree().CreateTimer(0.2), SceneTreeTimer.SignalName.Timeout);
+        if (!HasText(hold, text => text.Contains("Таймер почнеться")))
+            throw new InvalidOperationException("The exercise started before Ready.");
+        StartExercise(hold);
         ButtonControl(hold, "Утримувати рух").GrabFocus();
         SendKey(Key.Space, true);
         await WaitUntil(() => HasText(hold, label => label.StartsWith("Виконано руху:") && !label.EndsWith(" 0%")),
@@ -39,6 +82,7 @@ public partial class GameRoot
 
         LaunchFromCatalog("coins");
         Control coins = _screenHost.GetChild<Control>(0);
+        StartExercise(coins);
         await Frame();
         GetViewport().NotifyMouseEntered();
         var board = (Control)coins.FindChild("FlickBoard", owned: false);
@@ -63,7 +107,7 @@ public partial class GameRoot
 
         LaunchFromCatalog("micro-Trace");
         Control trace = _screenHost.GetChild<Control>(0);
-        await CompleteTrace(trace, 53);
+        await CompleteTrace((MicroChallengeOverlay)trace);
         GD.Print("SMOKE: PASS Trace drag completes all checkpoints");
 
         FirstTable blackjack = ShowTable(null, CasinoGameType.Blackjack);
@@ -102,6 +146,7 @@ public partial class GameRoot
 
         ButtonControl(blackjack, "Підміна").EmitSignal(Button.SignalName.Pressed);
         var missed = blackjack.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+        StartExercise(missed);
         await WaitUntil(() => HasText(missed, text => text.Contains("Гість дивиться")),
             "The swap exercise did not reach an unsafe window.");
         ButtonControl(missed, "Утримувати рух").GrabFocus();
@@ -122,8 +167,21 @@ public partial class GameRoot
             throw new InvalidOperationException("A failed swap must apply both penalties once without changing the cards.");
         GD.Print("SMOKE: PASS A failed swap lowers luck and raises suspicion once, cancellation leaves both unchanged");
 
+        ButtonControl(blackjack, "Підглянути").EmitSignal(Button.SignalName.Pressed);
+        var peek = blackjack.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+        StartExercise(peek);
+        await WaitUntil(() => !peek.Challenge.Preview, "Peek did not accept digits.");
+        foreach (int digit in peek.Challenge.Sequence)
+            ButtonControl(peek, $"Цифра {digit + 1}").EmitSignal(Button.SignalName.Pressed);
+        ButtonControl(peek, "Підтвердити код").EmitSignal(Button.SignalName.Pressed);
+        ButtonControl(peek, "Підглянути").EmitSignal(Button.SignalName.Pressed);
+        await Frame();
+        CardView preview = Controls<CardView>(blackjack).Single(card => card.Face is not null &&
+            Mathf.IsEqualApprox(card.Scale.X, 0.78f));
+        Card peekedCard = preview.Face!;
         ButtonControl(blackjack, "Підміна").EmitSignal(Button.SignalName.Pressed);
         var swap = blackjack.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+        StartExercise(swap);
         for (int window = 0; window < 5 && swap.Result is null; window++)
         {
             await WaitUntil(() => swap.Result is not null || HasText(swap, text => text.StartsWith("Гість відвернувся")),
@@ -139,17 +197,26 @@ public partial class GameRoot
                 await WaitUntil(() => swap.Result is not null || HasText(swap, text => text.Contains("Гість дивиться")),
                     "The guest did not turn after the warning.");
         }
-        if (swap.Result is not true || Controls<CardView>(blackjack).Count(card => card.Face is not null) != cardsBeforeSwap)
+        if (swap.Result is not true || Controls<CardView>(blackjack).Count(card => card.Face is not null) != cardsBeforeSwap + 1)
             throw new InvalidOperationException("The card changed before the successful exercise was confirmed.");
         ButtonControl(swap, "Підмінити карту").EmitSignal(Button.SignalName.Pressed);
-        if (Controls<CardView>(blackjack).Count(card => card.Face is not null) != cardsBeforeSwap + 1)
-            throw new InvalidOperationException("A successful exercise did not deal the bottom card.");
+        await Frame();
+        if (Controls<CardView>(blackjack).Count(card => card.Face is not null) != cardsBeforeSwap + 1 ||
+            Controls<CardView>(blackjack).Count(card => card.Face == peekedCard) != 1)
+            throw new InvalidOperationException("The dealt peeked card must appear only in the guest's hand.");
         GD.Print("SMOKE: PASS Swap is blocked before victory and deals one card after victory");
 
         FirstTable roulette = ShowTable(null, CasinoGameType.Roulette);
         roulette.Advance();
+        var sectors = Controls<OptionButton>(roulette).Single();
+        if (sectors.ItemCount != 37)
+            throw new InvalidOperationException("Roulette must allow direct selection of every pocket.");
+        sectors.EmitSignal(OptionButton.SignalName.ItemSelected, 20);
+        if (sectors.Selected != 20)
+            throw new InvalidOperationException("The selected roulette sector did not persist.");
         ButtonControl(roulette, "Підготувати магніт").EmitSignal(Button.SignalName.Pressed);
         var missedMagnet = roulette.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+        StartExercise(missedMagnet);
         ButtonControl(missedMagnet, "Подати імпульс").EmitSignal(Button.SignalName.Pressed);
         int exercisePenalty = riskRules.Events["micro-challenge-fail"].Crowd;
         if (missedMagnet.Result is not false || !HasText(missedMagnet, text =>
@@ -162,6 +229,7 @@ public partial class GameRoot
 
         ButtonControl(roulette, "Підготувати магніт").EmitSignal(Button.SignalName.Pressed);
         var magnet = roulette.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+        StartExercise(magnet);
         for (int hit = 0; hit < 2; hit++)
         {
             await WaitUntil(() => magnet.Result is not null || HasText(magnet, text => text.StartsWith("Подайте імпульс зараз")),
@@ -176,28 +244,36 @@ public partial class GameRoot
         if (!ButtonControl(roulette, "Магніт (тримати)").IsVisibleInTree())
             throw new InvalidOperationException("The magnet stayed locked after the exercise.");
         GD.Print("SMOKE: PASS Magnet unlocks after the required timing hits");
+        roulette.Advance();
+        ButtonControl(roulette, "Деталі").EmitSignal(Button.SignalName.Pressed);
+        var rouletteDetails = roulette.FindChildren("*", "AcceptDialog", owned: false).OfType<AcceptDialog>()
+            .Single(dialog => dialog.Title == "Підсумок раунду");
+        if (!rouletteDetails.Visible || !rouletteDetails.DialogText.Contains("виплати") ||
+            !HasText(roulette, text => text.StartsWith("Випало") && !text.Contains("виплати")))
+            throw new InvalidOperationException("Roulette needs a short result and separate payout details.");
+        rouletteDetails.Hide();
 
         FirstTable dice = ShowTable(null, CasinoGameType.Dice);
         dice.Advance();
         ButtonControl(dice, "Підготувати відскок").EmitSignal(Button.SignalName.Pressed);
         var prepareDice = dice.GetNode<MicroChallengeOverlay>("ShiftInterlude");
-        await CompleteTrace(prepareDice, dice.TrickSeed(1));
+        await CompleteTrace(prepareDice);
         ButtonControl(prepareDice, "До костей").EmitSignal(Button.SignalName.Pressed);
         await Frame();
         Button bounce = ButtonControl(dice, "Утримати для відскоку");
         if (bounce.Icon is null || ButtonControl(dice, "Кинути без трюку").Icon is null ||
-            !HasText(dice, label => label.StartsWith("Край столу")) || !HasText(dice, label => label.Contains("Верхня сторона")))
-            throw new InvalidOperationException("The dice help and action icons must be visible.");
-        var help = (Control)dice.FindChild("DiceHelp", owned: false);
+            !ButtonControl(dice, "Правила ставок").IsVisibleInTree())
+            throw new InvalidOperationException("The dice help and action icons must be available.");
+        var cue = (Control)dice.FindChild("DiceReleaseCue", owned: false);
         var notice = (Control)dice.FindChild("TableNotice", owned: false);
-        if (help.GetGlobalRect().End.Y > notice.GetGlobalRect().Position.Y)
-            throw new InvalidOperationException("The dice help overlaps the table notice.");
+        if (cue.GetGlobalRect().End.Y > notice.GetGlobalRect().Position.Y)
+            throw new InvalidOperationException("The release cue overlaps the table notice.");
         Vector2 throwButton = bounce.GetGlobalRect().GetCenter();
         SendClick(throwButton, true);
         await ToSignal(GetTree().CreateTimer(0.48), SceneTreeTimer.SignalName.Timeout);
         if (dice.CompletedRounds != 0)
             throw new InvalidOperationException("Dice settled before the release.");
-        if (!HasText(dice, label => label.StartsWith("Відпустіть кнопку")))
+        if (!HasText(dice, label => label.Contains("Відпустіть зараз")))
             throw new InvalidOperationException("Charging did not show the release cue.");
         SendClick(throwButton, false);
         await WaitUntil(() => dice.CompletedRounds == 1, "Releasing the dice button did not settle the round.");
@@ -207,7 +283,7 @@ public partial class GameRoot
         weakDice.Advance();
         ButtonControl(weakDice, "Підготувати відскок").EmitSignal(Button.SignalName.Pressed);
         var weakDicePrep = weakDice.GetNode<MicroChallengeOverlay>("ShiftInterlude");
-        await CompleteTrace(weakDicePrep, weakDice.TrickSeed(1));
+        await CompleteTrace(weakDicePrep);
         ButtonControl(weakDicePrep, "До костей").EmitSignal(Button.SignalName.Pressed);
         Button earlyRelease = ButtonControl(weakDice, "Утримати для відскоку");
         earlyRelease.EmitSignal(BaseButton.SignalName.ButtonDown);
@@ -220,10 +296,13 @@ public partial class GameRoot
 
         FirstTable regularDice = ShowTable(null, CasinoGameType.Dice);
         regularDice.Advance();
-        if (!HasText(regularDice, label => label.Contains("виплата ×4")) ||
-            !HasText(regularDice, label => label.Contains("7 або 11")) ||
-            !HasText(regularDice, label => label.Contains("· ставка")))
-            throw new InvalidOperationException("The dice table must identify the rules and individual stakes.");
+        ButtonControl(regularDice, "Правила ставок").EmitSignal(Button.SignalName.Pressed);
+        var diceRules = regularDice.FindChildren("*", "AcceptDialog", owned: false).OfType<AcceptDialog>()
+            .Single(dialog => dialog.Title == "Ставки в костях");
+        if (!diceRules.Visible || !diceRules.DialogText.Contains("виплата ×4") ||
+            !diceRules.DialogText.Contains("7 або 11") || !HasText(regularDice, label => label.Contains("· ставка")))
+            throw new InvalidOperationException("Dice rules must be available without obscuring individual stakes.");
+        diceRules.Hide();
         ButtonControl(regularDice, "Кинути без трюку").EmitSignal(Button.SignalName.Pressed);
         await Frame();
         await Frame();
@@ -234,6 +313,7 @@ public partial class GameRoot
 
         LaunchFromCatalog("deck");
         Control deck = _screenHost.GetChild<Control>(0);
+        StartExercise(deck);
         await WaitUntil(() => HasText(deck, label => label.StartsWith("Віяло складено")), "Deck preview did not reach the answer.");
         if (Controls<CardView>(deck).Any(card => card.Face is not null))
             throw new InvalidOperationException("Card faces stayed visible during the answer.");
@@ -276,13 +356,16 @@ public partial class GameRoot
     private static Button ButtonControl(Control screen, string text) =>
         Controls<Button>(screen).First(button => button.IsVisibleInTree() && button.Text == text);
 
-    private async Task CompleteTrace(Control trace, int seed)
+    private static void StartExercise(Control exercise) =>
+        ButtonControl(exercise, "Готовий").EmitSignal(Button.SignalName.Pressed);
+
+    private async Task CompleteTrace(MicroChallengeOverlay trace)
     {
+        StartExercise(trace);
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         var traceBoard = (Control)trace.FindChild("TraceBoard", owned: false);
-        var traceConfig = ReadJson<MicroChallengeConfig>("res://src/table/config/micro-challenges.json");
-        var path = new MicroChallenge(MicroInput.Trace, traceConfig, new SeededRandom(seed)).TracePoints;
-        float aspect = (float)traceConfig.Depth.TraceAspect;
+        var path = trace.Challenge.TracePoints;
+        float aspect = (float)trace.Challenge.Rules.TraceAspect;
         float height = Math.Min(traceBoard.Size.Y, traceBoard.Size.X / aspect);
         Vector2 area = new(height * aspect, height);
         Vector2 TracePosition(SleightPoint point) => traceBoard.GetGlobalTransformWithCanvas() *
@@ -316,9 +399,9 @@ public partial class GameRoot
     private static IEnumerable<T> Controls<T>(Node screen) where T : Control =>
         screen.FindChildren("*", typeof(T) == typeof(CardView) ? "PanelContainer" : typeof(T).Name, owned: false).OfType<T>();
 
-    private void SendKey(Key key, bool pressed)
+    private void SendKey(Key key, bool pressed, bool echo = false)
     {
-        using var input = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed };
+        using var input = new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed, Echo = echo };
         GetViewport().PushInput(input, inLocalCoords: true);
     }
 

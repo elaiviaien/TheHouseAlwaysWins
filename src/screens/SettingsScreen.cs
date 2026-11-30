@@ -40,21 +40,11 @@ public partial class SettingsScreen : PanelContainer
         box.AddChild(NoirTheme.Heading("Налаштування", 28));
         box.AddChild(NoirTheme.Body("Зміни зберігаються автоматично.", 14, NoirTheme.Muted));
 
-        var extended = new CheckButton { Text = "Допомога з точними діями (ширші таймінги)", ButtonPressed = _current.ExtendedTiming };
-        extended.Toggled += on => Apply(_current with { ExtendedTiming = on });
+        var extended = SettingToggle("Допомога з таймінгами", _current.ExtendedTiming,
+            on => Apply(_current with { ExtendedTiming = on }));
         box.AddChild(extended);
-
-        var fullscreen = new CheckButton { Text = "Повний екран", ButtonPressed = _current.Fullscreen };
-        fullscreen.Toggled += on =>
-        {
-            Apply(_current with { Fullscreen = on });
-            DisplayServer.WindowSetMode(on ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
-        };
-        box.AddChild(fullscreen);
-
-        var muted = new CheckButton { Text = "Вимкнути весь звук", ButtonPressed = _current.Muted };
-        muted.Toggled += on => Apply(_current with { Muted = on });
-        box.AddChild(muted);
+        box.AddChild(SettingToggle("Повний екран", _current.Fullscreen, on => Apply(_current with { Fullscreen = on })));
+        box.AddChild(SettingToggle("Без звуку", _current.Muted, on => Apply(_current with { Muted = on })));
 
         box.AddChild(NoirTheme.Body("Гучність музики", 15));
         var music = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = _current.MusicVolume };
@@ -70,6 +60,20 @@ public partial class SettingsScreen : PanelContainer
         back.Pressed += () => Closed?.Invoke();
         box.AddChild(back);
         extended.GrabFocus();
+    }
+
+    private static CheckButton SettingToggle(string label, bool initial, Action<bool> apply)
+    {
+        var button = new CheckButton { ButtonPressed = initial, CustomMinimumSize = new Vector2(0, 38) };
+        button.AddThemeFontSizeOverride("font_size", 16);
+        void ShowState(bool enabled) => button.Text = $"{label}   ·   {(enabled ? "Увімкнено" : "Вимкнено")}";
+        ShowState(initial);
+        button.Toggled += enabled =>
+        {
+            ShowState(enabled);
+            apply(enabled);
+        };
+        return button;
     }
 
     private void Apply(PlayerSettings updated)

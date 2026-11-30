@@ -1,8 +1,9 @@
 {
-  "chargeSeconds": 1.25,
+  "chargeSeconds": 1.65,
   "minimumPower": 0.08,
   "idealPowers": [0.38, 0.64, 0.50],
-  "powerTolerance": 0.45,
+  "powerTolerance": 0.60,
   "assistedToleranceMultiplier": 1.4,
-  "exposurePower": 0.9
+  "exposurePower": 0.95,
+  "releaseBand": 0.20
 }

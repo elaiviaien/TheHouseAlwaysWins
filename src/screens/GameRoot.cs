@@ -17,6 +17,9 @@ public partial class GameRoot : Control
     private SettingsStore _settingsStore = null!;
     private PlayerSettings _playerSettings = null!;
     private string _checkpointPath = "";
+    private bool _verificationMode;
+
+    private int NextSeed(int fixedSeed) => _verificationMode ? fixedSeed : Random.Shared.Next();
 
     public override void _Ready()
     {
@@ -55,6 +58,7 @@ public partial class GameRoot : Control
             || OS.GetCmdlineArgs().Contains("--capture-screens")
             || System.Environment.GetEnvironmentVariable("HOUSE_CAPTURE_SCREENS") == "1";
 
+        _verificationMode = capture || smoke;
         if (capture)
         {
             CallDeferred(nameof(RunScreenCapture));
@@ -74,6 +78,11 @@ public partial class GameRoot : Control
     {
         _playerSettings = settings;
         _audio.ApplySettings(settings);
+        bool fullscreen = DisplayServer.WindowGetMode() is
+            DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+        if (fullscreen != settings.Fullscreen)
+            DisplayServer.WindowSetMode(settings.Fullscreen
+                ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
     }
 
     private void SetScreen(Control screen)
@@ -186,7 +195,7 @@ public partial class GameRoot : Control
         if (checkpoint is not null)
             table.RestoreCheckpoint(checkpoint);
         else
-            table.StartNewCampaign(0);
+            table.StartNewCampaign(seed: NextSeed(19));
 
         return table;
     }
@@ -206,7 +215,7 @@ public partial class GameRoot : Control
                 break;
             case "deck":
             {
-                var overlay = new DeckCheckOverlay(_playerSettings.ExtendedTiming);
+                var overlay = new DeckCheckOverlay(_playerSettings.ExtendedTiming, NextSeed(31));
                 overlay.Closed += ShowCatalog;
                 overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
                 SetScreen(overlay);
@@ -214,7 +223,7 @@ public partial class GameRoot : Control
             }
             case "coins":
             {
-                var overlay = new CoinFlickOverlay();
+                var overlay = new CoinFlickOverlay(NextSeed(41));
                 overlay.Closed += ShowCatalog;
                 overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
                 SetScreen(overlay);
@@ -243,7 +252,7 @@ public partial class GameRoot : Control
 
     private void LaunchMicro(MicroInput input, string title)
     {
-        var overlay = new MicroChallengeOverlay(input, title);
+        var overlay = new MicroChallengeOverlay(input, title, NextSeed(53), assisted: _playerSettings.ExtendedTiming);
         overlay.Closed += ShowCatalog;
         overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
         SetScreen(overlay);
@@ -301,7 +310,7 @@ public partial class GameRoot : Control
             ButtonControl(dice, "Підготувати відскок").EmitSignal(Button.SignalName.Pressed);
             var diceExercise = dice.GetNode<MicroChallengeOverlay>("ShiftInterlude");
             await Snap("26-dice-preparation");
-            await CompleteTrace(diceExercise, dice.TrickSeed(1));
+            await CompleteTrace(diceExercise);
             ButtonControl(diceExercise, "До костей").EmitSignal(Button.SignalName.Pressed);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             Vector2 bounce = ButtonControl(dice, "Утримати для відскоку").GetGlobalRect().GetCenter();
@@ -310,25 +319,33 @@ public partial class GameRoot : Control
             SendClick(bounce, false);
 
             LaunchFromCatalog("coins");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("09-coin-flick", 0.3);
 
             LaunchFromCatalog("deck");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("10-deck-check", 0.3);
 
             LaunchFromCatalog("micro-Hold");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("11-micro-hold", 0.3);
 
-            await Snap("12-micro-warning", 0.4);
+            await Snap("12-micro-warning", 0.6);
             LaunchFromCatalog("micro-Memory");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("13-micro-memory");
             LaunchFromCatalog("micro-Track");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("14-micro-track");
             LaunchFromCatalog("micro-Search");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("15-micro-search");
             LaunchFromCatalog("micro-Trace");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("16-micro-trace");
 
             LaunchFromCatalog("deck");
+            StartExercise(_screenHost.GetChild<Control>(0));
             await Snap("17-deck-answer", 1.55);
 
             FirstTable summary = ShowTable(null, null, saveProgress: false);
@@ -357,12 +374,14 @@ public partial class GameRoot : Control
             swapTable.Advance();
             swapTable.Advance();
             ButtonControl(swapTable, "Підміна").EmitSignal(Button.SignalName.Pressed);
+            StartExercise(swapTable.GetNode<MicroChallengeOverlay>("ShiftInterlude"));
             await Snap("21-swap-exercise");
 
             FirstTable missedTrick = ShowTable(null, CasinoGameType.Roulette);
             missedTrick.Advance();
             ButtonControl(missedTrick, "Підготувати магніт").EmitSignal(Button.SignalName.Pressed);
             var missedExercise = missedTrick.GetNode<MicroChallengeOverlay>("ShiftInterlude");
+            StartExercise(missedExercise);
             ButtonControl(missedExercise, "Подати імпульс").EmitSignal(Button.SignalName.Pressed);
             await Snap("27-trick-failure");
 

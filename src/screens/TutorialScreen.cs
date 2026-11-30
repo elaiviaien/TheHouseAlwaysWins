@@ -5,6 +5,7 @@ namespace House.Screens;
 
 public partial class TutorialScreen : PanelContainer
 {
+    private const string TutorialArt = "res://assets/art/tutorial/";
     private readonly (string Title, string Body, string Image)[] _steps;
     private int _step;
     private Label _title = null!;
@@ -21,19 +22,19 @@ public partial class TutorialScreen : PanelContainer
         config.Validate();
         var list = new List<(string, string, string)>();
         foreach (TutorialHint hint in config.Hints)
-            list.Add((hint.Title, hint.Body, "res://assets/art/guide/cards.png"));
+            list.Add((hint.Title, hint.Body, "round.png"));
         list.Add(("Крок 1 · Раунд і картковий план",
-            "Гості ставлять і добирають карти самі. Кнопки підглядання, перекладання та підміни відкривають вправу. Переможіть у ній і підтвердьте трюк, щоб виконати дію.",
-            "res://assets/art/guide/cards.png"));
+            "Гості ставлять і добирають карти самі. Трюк відкриває вправу. Для підміни тримайте кнопку на зелену фішку й відпускайте на жовту. Після успіху підтвердьте дію.",
+            "swap.png"));
         list.Add(("Крок 2 · Рулетка та імпульс магніту",
             "Оберіть сектор і пройдіть вправу «Підготувати магніт». Потім коротко утримуйте магніт у золотій дузі. Стежте за нагрівом: перегрів підвищує підозру.",
-            "res://assets/art/guide/wheel-pulse.png"));
+            "wheel.png"));
         list.Add(("Крок 3 · Кості та підготовка відскоку",
-            "Гості ставлять на суму («Прохід») або на два однакові числа («Дубль»). Оберіть бортик і переможіть у вправі відскоку. Потім утримуйте кнопку й відпустіть біля білої мітки.",
-            "res://assets/art/guide/dice.png"));
+            "Гості ставлять на суму («Прохід») або на однакові грані («Дубль»). Виберіть бортик, проведіть фішку через три точки, а потім відпустіть кнопку, коли біла риска буде в зеленій зоні.",
+            "bounce.png"));
         list.Add(("Крок 4 · Удача, ризик і підсумок зміни",
             "Для трюку потрібна перемога у вправі. Невдала спроба знижує удачу круп'є та підвищує підозру гостей. Між раундами можна окремо зіграти в автомат чи підкинути монетку.",
-            "res://assets/art/guide/shift-summary.png"));
+            "shift.png"));
         _steps = list.ToArray();
     }
 
@@ -96,7 +97,7 @@ public partial class TutorialScreen : PanelContainer
         var (title, body, imagePath) = _steps[_step];
         _title.Text = $"Навчання ({_step + 1}/{_steps.Length}) · {title}";
         _body.Text = body;
-        _image.Texture = NoirTheme.LoadTexture(imagePath);
+        _image.Texture = NoirTheme.LoadTexture(TutorialArt + imagePath);
         _prev.Disabled = _step == 0;
         _next.Text = _step == _steps.Length - 1 ? "Почати 1-шу зміну" : "Далі";
     }

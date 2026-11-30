@@ -17,7 +17,9 @@ public partial class MicroChallengeOverlay : PanelContainer
     private readonly bool _easyBounce;
     private bool _started;
     private Button _readyButton = null!;
-    private Label? _gazeSignal;
+    private HBoxContainer? _gazeLights;
+    private readonly List<TextureRect> _gazeChips = new();
+    private static readonly Color[] GazeColors = { new("71dfad"), NoirTheme.Gold, new("ff8a80") };
     private Button? _memoryConfirm;
     private Button? _memoryErase;
 
@@ -103,11 +105,7 @@ public partial class MicroChallengeOverlay : PanelContainer
         _board.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         var stageBody = new VBoxContainer();
         if (_input == MicroInput.Hold)
-        {
-            _gazeSignal = NoirTheme.Heading("", 42);
-            _gazeSignal.HorizontalAlignment = HorizontalAlignment.Center;
-            stageBody.AddChild(_gazeSignal);
-        }
+            stageBody.AddChild(BuildGazeLights());
         stageBody.AddChild(_board);
         stageBox.AddChild(stageBody);
         root.AddChild(stageBox);
@@ -397,8 +395,8 @@ public partial class MicroChallengeOverlay : PanelContainer
     {
         _readyButton.Visible = !_started;
         _controls.Visible = _pauseButton.Visible = _timeBar.Visible = _started;
-        if (_gazeSignal is not null)
-            _gazeSignal.Visible = _started;
+        if (_gazeLights is not null)
+            _gazeLights.Visible = !_paused && !_challenge.Finished;
         if (_holdProgress is not null && _holdProgressLabel is not null)
             _holdProgress.Visible = _holdProgressLabel.Visible = _started;
         if (_memoryConfirm is not null && _memoryErase is not null)
@@ -409,12 +407,13 @@ public partial class MicroChallengeOverlay : PanelContainer
         }
         if (!_started)
         {
+            UpdateGazeLights(-1);
             _metricBar.Hide();
             _metricLabel.Hide();
             _status.Text = "Таймер почнеться після «Готовий».";
             _board.Text = _input switch
             {
-                MicroInput.Hold => "● Тримайте, поки гість відвернувся. Відпустіть на жовтий сигнал і чекайте на зелений.",
+                MicroInput.Hold => "Тримайте на зелену фішку. На жовту відпустіть і дочекайтеся наступної зеленої.",
                 MicroInput.Memory => "Запам’ятайте чотири цифри. Введіть їх по порядку та підтвердьте код.",
                 MicroInput.Track => "Запам’ятайте місце десятки. Стежте за картою й оберіть її нову позицію.",
                 MicroInput.Search => "Запам’ятайте ставки. Оберіть змінений стос і вкажіть його початкову суму.",
@@ -461,13 +460,8 @@ public partial class MicroChallengeOverlay : PanelContainer
         _timingSurface?.QueueRedraw();
         RenderTrack();
         _board.Modulate = _paused ? Colors.Transparent : Colors.White;
-        if (_gazeSignal is not null)
-        {
-            _gazeSignal.Visible = !_paused && !_challenge.Finished;
-            _gazeSignal.Text = !_challenge.SafeGaze ? "■  Зачекайте" : _challenge.GazeWarning ? "▲  Відпустіть" : "●  Тримайте";
-            _gazeSignal.AddThemeColorOverride("font_color", !_challenge.SafeGaze ? new Color("ff8a80") :
-                _challenge.GazeWarning ? NoirTheme.Gold : new Color("71dfad"));
-        }
+        if (_gazeLights is not null)
+            UpdateGazeLights(!_challenge.SafeGaze ? 2 : _challenge.GazeWarning ? 1 : 0);
 
         if (_paused)
         {
@@ -479,7 +473,8 @@ public partial class MicroChallengeOverlay : PanelContainer
         _timeBar.Value = (_challenge.Remaining / total) * 100.0;
         _status.Text = _challenge.Finished
             ? (_challenge.Success ? $"Успіх! {_challenge.Reason}" : $"Невдача: {_challenge.Reason}")
-            : $"Залишилось часу: {_challenge.Remaining:0.0} с · Крок {_challenge.Step}";
+            : $"Залишилось часу: {_challenge.Remaining:0.0} с" +
+                (_input is MicroInput.Hold or MicroInput.Memory ? "" : $" · Крок {_challenge.Step}");
         if (!string.IsNullOrEmpty(_failureFeedback))
             _status.Text += $"\n{_failureFeedback}";
 
@@ -489,13 +484,12 @@ public partial class MicroChallengeOverlay : PanelContainer
             _holdProgressLabel.Text = $"Виконано руху: {_holdProgress.Value:0}%";
         }
 
-        _metricBar.Value = _input == MicroInput.Trace
-            ? _challenge.TraceDwellProgress * 100
-            : Math.Clamp(_challenge.Exposure / _challenge.Rules.ExposureLimit, 0, 1) * 100;
-        _metricBar.Visible = _metricLabel.Visible = _input is MicroInput.Trace or MicroInput.Hold;
-        _metricLabel.Text = _input == MicroInput.Trace
-            ? $"Утримання на точці: {_metricBar.Value:0}%"
-            : $"До викриття: {_metricBar.Value:0}% порога";
+        _metricBar.Visible = _metricLabel.Visible = _input == MicroInput.Trace;
+        if (_input == MicroInput.Trace)
+        {
+            _metricBar.Value = _challenge.TraceDwellProgress * 100;
+            _metricLabel.Text = $"Утримання на точці: {_metricBar.Value:0}%";
+        }
 
         _board.Text = _input switch
         {
@@ -505,7 +499,7 @@ public partial class MicroChallengeOverlay : PanelContainer
             MicroInput.Hold => "Гість відвернувся. Утримуйте кнопку.",
             MicroInput.Memory => _challenge.Elapsed < _challenge.ObserveSeconds
                 ? "Запам'ятайте порядок:   " + string.Join("   ·   ", _challenge.Sequence.Select(n => n + 1))
-                : $"Код ({_challenge.Step}/4)   " + string.Join("   ", Enumerable.Range(0, _challenge.Sequence.Count)
+                : $"Код ({_challenge.Step}/{_challenge.Sequence.Count})   " + string.Join("   ", Enumerable.Range(0, _challenge.Sequence.Count)
                     .Select(i => i < _challenge.Step ? (_challenge.MemoryAnswer[i] + 1).ToString() : "＿")),
             MicroInput.Track when _challenge.FacesVisible => "Запам'ятайте, де лежить десятка.",
             MicroInput.Track when _challenge.TrackReady => "Оберіть нову позицію десятки.",
@@ -517,6 +511,44 @@ public partial class MicroChallengeOverlay : PanelContainer
             MicroInput.Timing => $"{(Math.Abs(_challenge.Position - _challenge.Target) <= _challenge.Window / 2 ? "Подайте імпульс зараз" : "Дочекайтеся мітки в золотому секторі")} · {_challenge.Step}/{_challenge.RequiredHits}",
             _ => ""
         };
+    }
+
+    private HBoxContainer BuildGazeLights()
+    {
+        _gazeLights = new HBoxContainer { Name = "GazeLights", Alignment = BoxContainer.AlignmentMode.Center };
+        _gazeLights.AddThemeConstantOverride("separation", 28);
+        Texture2D? chipArt = NoirTheme.LoadTexture("res://assets/art/reference/chip-base.svg");
+        Texture2D? chipTrim = NoirTheme.LoadTexture("res://assets/art/reference/chip-trim.svg");
+        foreach (string caption in new[] { "Тримайте", "Відпустіть", "Зачекайте" })
+        {
+            var column = new VBoxContainer { CustomMinimumSize = new Vector2(115, 0) };
+            var chip = new TextureRect { Texture = chipArt, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, CustomMinimumSize = new Vector2(88, 54) };
+            var trim = new TextureRect { Texture = chipTrim, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = MouseFilterEnum.Ignore };
+            trim.SetAnchorsPreset(LayoutPreset.FullRect);
+            chip.AddChild(trim);
+            _gazeChips.Add(chip);
+            column.AddChild(chip);
+            Label label = NoirTheme.Body(caption, 17);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            column.AddChild(label);
+            _gazeLights.AddChild(column);
+        }
+        return _gazeLights;
+    }
+
+    private void UpdateGazeLights(int active)
+    {
+        for (int i = 0; i < _gazeChips.Count; i++)
+        {
+            TextureRect chip = _gazeChips[i];
+            Color color = GazeColors[i];
+            if (active < 0 || i == active)
+                chip.Modulate = color;
+            else
+                chip.Modulate = new Color(color.R * 0.28f, color.G * 0.28f, color.B * 0.28f);
+        }
     }
 
     private void DrawTiming()

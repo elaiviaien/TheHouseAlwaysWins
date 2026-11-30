@@ -63,7 +63,7 @@ public static class NoirTheme
         button.AddThemeColorOverride("font_hover_color", InkDark);
         button.AddThemeColorOverride("font_pressed_color", InkDark);
         button.AddThemeColorOverride("font_focus_color", InkDark);
-        button.AddThemeColorOverride("font_disabled_color", new Color(0.32f, 0.28f, 0.22f, 1f));
+        button.AddThemeColorOverride("font_disabled_color", new Color("bfb09a"));
 
         button.AddThemeStyleboxOverride("normal", ButtonBox(Gold, new Color("fff0c2"), 2, 14, 10));
         button.AddThemeStyleboxOverride("hover", ButtonBox(GoldHover, Colors.White, 2, 14, 10));

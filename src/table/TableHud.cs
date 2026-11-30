@@ -27,10 +27,10 @@ public partial class TableHud : HBoxContainer
         item.AddChild(TableIcons.View(icon, color));
         var text = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         text.AddThemeConstantOverride("separation", 0);
-        var name = NoirTheme.Body(title, 13, NoirTheme.Muted);
+        var name = NoirTheme.Body(title, 16, NoirTheme.Muted);
         name.AutowrapMode = TextServer.AutowrapMode.Off;
         text.AddChild(name);
-        var value = NoirTheme.Body("", 18, color);
+        var value = NoirTheme.Body("", 20, color);
         value.AutowrapMode = TextServer.AutowrapMode.Off;
         text.AddChild(value);
         item.AddChild(text);

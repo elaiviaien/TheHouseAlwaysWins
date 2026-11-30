@@ -10,14 +10,13 @@ public partial class DiceTableActor : Node2D
     private readonly AtlasTexture[] _textures = new AtlasTexture[6];
     private readonly Tween?[] _settles = new Tween?[2];
     private Label _targetLabel = null!;
-    private Label _rimHelp = null!;
-    private Label _faceHelp = null!;
-    private Label _powerHelp = null!;
     private Label _houseHelp = null!;
     private Control _aimPresentation = null!;
     private int _rim;
     private bool _aiming;
     private bool _tooStrong;
+    private bool _qualified;
+    private float _releaseBand;
     private int _first = 1;
     private int _second = 1;
     private float _power;
@@ -49,29 +48,12 @@ public partial class DiceTableActor : Node2D
         _targetLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _aimPresentation.AddChild(_targetLabel);
 
-        var help = new PanelContainer { Name = "DiceHelp", Position = new Vector2(242, -115), Size = new Vector2(342, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
-        help.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("12101af4"), 13));
-        _aimPresentation.AddChild(help);
-        var guide = new VBoxContainer();
-        guide.AddThemeConstantOverride("separation", 5);
-        help.AddChild(guide);
-        guide.AddChild(NoirTheme.Heading("Кидок із відскоком", 19));
-        _rimHelp = AddHelp(guide, TableIcon.Rim, "Бортик");
-        _faceHelp = AddHelp(guide, TableIcon.Dice, "Грань");
-        _powerHelp = AddHelp(guide, TableIcon.Power, "Сила кидка");
-
-        var betsPanel = new PanelContainer { Position = new Vector2(-612, -120), Size = new Vector2(342, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
-        betsPanel.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("12101af4"), 13));
-        _aimPresentation.AddChild(betsPanel);
-        var bets = new VBoxContainer();
-        bets.AddThemeConstantOverride("separation", 5);
-        betsPanel.AddChild(bets);
-        bets.AddChild(NoirTheme.Heading("Ставки гостей", 19));
-        Label pass = AddHelp(bets, TableIcon.Dice, "Прохід · сума кубиків");
-        pass.Text = "7 або 11: виплата ×2.\n2, 3 або 12: казино забирає ставку.\nІнша сума: ставка повертається.";
-        Label doubles = AddHelp(bets, TableIcon.Target, "Дубль · два однакові числа");
-        doubles.Text = "Збіг: виплата ×4. Інакше ставка казино.";
-        _houseHelp = AddHelp(bets, TableIcon.Profit, "Мета круп'є · менші виплати");
+        _targetLabel.Name = "DiceReleaseCue";
+        _houseHelp = NoirTheme.Body("", 16, NoirTheme.Muted);
+        _houseHelp.Position = new Vector2(-300, 148);
+        _houseHelp.Size = new Vector2(600, 24);
+        _houseHelp.HorizontalAlignment = HorizontalAlignment.Center;
+        _aimPresentation.AddChild(_houseHelp);
         _aimPresentation.Hide();
     }
 
@@ -86,21 +68,7 @@ public partial class DiceTableActor : Node2D
         _aimPresentation.AddChild(label);
     }
 
-    private static Label AddHelp(VBoxContainer guide, TableIcon icon, string title)
-    {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 6);
-        row.AddChild(TableIcons.View(icon, NoirTheme.Gold));
-        Label heading = NoirTheme.Heading(title, 16);
-        heading.AutowrapMode = TextServer.AutowrapMode.Off;
-        row.AddChild(heading);
-        guide.AddChild(row);
-        var description = NoirTheme.Body("", 15, NoirTheme.Cream);
-        guide.AddChild(description);
-        return description;
-    }
-
-    public void SetAimState(int rim, string rimName, int targetFace, float power, float idealPower, bool tooStrong, bool holding, bool qualified)
+    public void SetAimState(int rim, int targetFace, float power, float idealPower, float releaseBand, bool tooStrong, bool holding, bool qualified)
     {
         _aiming = true;
         _rim = rim;
@@ -108,17 +76,20 @@ public partial class DiceTableActor : Node2D
         _power = Math.Clamp(power, 0f, 1f);
         _idealPower = Math.Clamp(idealPower, 0f, 1f);
         _tooStrong = tooStrong;
+        _qualified = qualified;
+        _releaseBand = releaseBand;
         _faces[0].Texture = _textures[_first - 1];
         _faces[1].Texture = _textures[Math.Clamp(_second, 1, 6) - 1];
         _aimPresentation.Show();
-        _targetLabel.Text = $"Сила {_power:P0}     ·     Біла мітка {_idealPower:P0}";
-        _rimHelp.Text = $"Край столу для відскоку. Золотим позначено {rimName} край.";
-        _faceHelp.Text = $"Верхня сторона лівого кубика: {_first}.\nВідскок підвищує шанс цього числа.";
-        _powerHelp.Text = !qualified ? "Спершу пройдіть мінігру для відскоку."
-            : tooStrong ? "Надто сильно. Кидок помітять."
-            : holding ? "Відпустіть кнопку біля білої мітки."
-            : "Тримайте кнопку, щоб набрати силу.";
-        _powerHelp.AddThemeColorOverride("font_color", tooStrong ? NoirTheme.Danger : NoirTheme.Cream);
+        bool inZone = Math.Abs(_power - _idealPower) <= _releaseBand;
+        _houseHelp.Visible = !qualified;
+        _targetLabel.Text = !qualified ? $"Відскок · грань {_first}"
+            : tooStrong ? "■  Надто сильно"
+            : !holding ? "●  Затисніть кнопку відскоку"
+            : inZone ? "●  Відпустіть зараз"
+            : _power < _idealPower ? "▲  Тримайте до зеленої зони" : "▲  Відпустіть";
+        _targetLabel.AddThemeColorOverride("font_color", tooStrong ? NoirTheme.Danger
+            : holding && inZone ? new Color("82e2b0") : NoirTheme.Cream);
         QueueRedraw();
     }
 
@@ -165,12 +136,17 @@ public partial class DiceTableActor : Node2D
         DrawRim(1, new Vector2(-183, -75), new Vector2(183, -75));
         DrawRim(2, new Vector2(183, -75), new Vector2(224, 37));
         DrawRect(new Rect2(-141, -59, 118, 118), NoirTheme.Gold, false, 2, true);
-        var bar = new Rect2(-140, 102, 280, 14);
+        if (!_qualified)
+            return;
+        var bar = new Rect2(-140, 102, 280, 16);
         DrawRect(bar, new Color("12101acc"));
-        DrawRect(new Rect2(bar.Position, new Vector2(bar.Size.X * _power, bar.Size.Y)),
-            _tooStrong ? NoirTheme.Danger : NoirTheme.Gold);
-        float idealX = bar.Position.X + bar.Size.X * _idealPower;
-        DrawLine(new Vector2(idealX, bar.Position.Y - 6), new Vector2(idealX, bar.End.Y + 6), Colors.White, 3);
+        float left = Math.Max(0, _idealPower - _releaseBand);
+        float right = Math.Min(1, _idealPower + _releaseBand);
+        DrawRect(new Rect2(bar.Position.X + bar.Size.X * left, bar.Position.Y,
+            bar.Size.X * (right - left), bar.Size.Y), new Color("4e9876"));
+        float cursorX = bar.Position.X + bar.Size.X * _power;
+        DrawLine(new Vector2(cursorX, bar.Position.Y - 5), new Vector2(cursorX, bar.End.Y + 5),
+            _tooStrong ? NoirTheme.Danger : Colors.White, 4);
     }
 
     private void DrawRim(int rim, Vector2 from, Vector2 to) =>

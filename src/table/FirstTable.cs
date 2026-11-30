@@ -55,6 +55,10 @@ public partial class FirstTable : PanelContainer
     private RiskGauge _bossGauge = null!;
     private RiskGauge _crowdGauge = null!;
     private Label _toastLabel = null!;
+    private Button _resultDetails = null!;
+    private AcceptDialog _detailsDialog = null!;
+    private AcceptDialog _diceRulesDialog = null!;
+    private Button _diceRulesButton = null!;
     private HBoxContainer _trickBar = null!;
     private Button _advance = null!;
     private Texture2D? _diceActionIcon;
@@ -65,7 +69,7 @@ public partial class FirstTable : PanelContainer
     private Button _pause = null!;
     private Button _reorderBtn = null!;
     private Button _magnetBtn = null!;
-    private Button _sectorBtn = null!;
+    private OptionButton _sectorBtn = null!;
     private Button _diceHoldBtn = null!;
     private Button _rimBtn = null!;
     private Button _slotBtn = null!;
@@ -152,11 +156,8 @@ public partial class FirstTable : PanelContainer
 
     private void BuildVisualStage()
     {
-        _stage = new Control { ClipContents = true };
-        _stage.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(_stage);
+        // Keep the artwork edge to edge while centering the playable table.
 
-        // 1. Noir felt table background art
         var bg = new TextureRect
         {
             Texture = NoirTheme.LoadTexture("res://assets/art/reference/table-noir-v1.png"),
@@ -165,7 +166,13 @@ public partial class FirstTable : PanelContainer
             MouseFilter = MouseFilterEnum.Ignore
         };
         bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        _stage.AddChild(bg);
+        AddChild(bg);
+        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(center);
+        _stage = new Control { ClipContents = true, CustomMinimumSize = new Vector2(1280, 800),
+            MouseFilter = MouseFilterEnum.Ignore };
+        center.AddChild(_stage);
 
         // Subtle dark vignette for legibility
         var topShade = new ColorRect { Position = new Vector2(0, 0), Size = new Vector2(1280, 92), Color = new Color("100e17e6"), MouseFilter = MouseFilterEnum.Ignore };
@@ -200,7 +207,7 @@ public partial class FirstTable : PanelContainer
                 ClipText = true,
                 MouseFilter = MouseFilterEnum.Ignore
             };
-            lbl.AddThemeFontSizeOverride("font_size", 14);
+            lbl.AddThemeFontSizeOverride("font_size", 16);
             lbl.AddThemeColorOverride("font_color", NoirTheme.Cream);
             plate.AddChild(lbl);
             _stage.AddChild(plate);
@@ -240,7 +247,7 @@ public partial class FirstTable : PanelContainer
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _dealerTotalBadge.AddThemeFontSizeOverride("font_size", 15);
+        _dealerTotalBadge.AddThemeFontSizeOverride("font_size", 16);
         _dealerTotalBadge.AddThemeColorOverride("font_color", NoirTheme.Gold);
         _dealerBadgePanel.AddChild(_dealerTotalBadge);
         _stage.AddChild(_dealerBadgePanel);
@@ -270,7 +277,7 @@ public partial class FirstTable : PanelContainer
         _stage.AddChild(_handActor);
 
         // 7. Shift information and risk
-        _heading = NoirTheme.Heading("The House Always Wins", 22);
+        _heading = NoirTheme.Heading("The House Always Wins", 24);
         _heading.Position = new Vector2(24, 10);
         _heading.Size = new Vector2(740, 32);
         _stage.AddChild(_heading);
@@ -292,12 +299,18 @@ public partial class FirstTable : PanelContainer
             Size = new Vector2(1200, 38),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _toastLabel.AddThemeFontSizeOverride("font_size", 14);
+        _toastLabel.AddThemeFontSizeOverride("font_size", 16);
         _toastLabel.AddThemeColorOverride("font_color", NoirTheme.Gold);
         toastPanel.AddChild(_toastLabel);
+        _resultDetails = NoirTheme.StyleSecondary(new Button { Text = "Деталі", Position = new Vector2(1090, 2),
+            Size = new Vector2(122, 38), Visible = false }, 16);
+        _detailsDialog = CreateHelpDialog("Підсумок раунду");
+        _resultDetails.Pressed += () => _detailsDialog.PopupCentered(new Vector2I(620, 240));
+        toastPanel.AddChild(_resultDetails);
         _stage.AddChild(toastPanel);
 
         // 9. Bottom Dock (TrickBar + Main Actions)
@@ -313,17 +326,22 @@ public partial class FirstTable : PanelContainer
         actions.AddThemeConstantOverride("separation", 10);
         dock.AddChild(actions);
 
-        _advance = NoirTheme.StylePrimary(new Button { Text = "Почати зміну", CustomMinimumSize = new Vector2(0, 48), SizeFlagsHorizontal = SizeFlags.ExpandFill }, 18);
-        _peek = NoirTheme.StyleSecondary(new Button { Text = "Підглянути", CustomMinimumSize = new Vector2(138, 48) }, 15);
-        _swap = NoirTheme.StyleAccent(new Button { Text = "Підміна", CustomMinimumSize = new Vector2(128, 48) }, 15);
-        _pause = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(118, 48) }, 15);
+        _advance = NoirTheme.StylePrimary(new Button { Text = "Почати зміну", CustomMinimumSize = new Vector2(0, 48), SizeFlagsHorizontal = SizeFlags.ExpandFill }, 20);
+        _peek = NoirTheme.StyleSecondary(new Button { Text = "Підглянути", CustomMinimumSize = new Vector2(138, 48) }, 16);
+        _swap = NoirTheme.StyleAccent(new Button { Text = "Підміна", CustomMinimumSize = new Vector2(128, 48) }, 16);
+        _pause = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(118, 48) }, 16);
         actions.AddChild(_advance);
         actions.AddChild(_peek);
         actions.AddChild(_swap);
         actions.AddChild(_pause);
 
         _reorderBtn = AddTrickButton("Перекласти нагору", MoveBottomToTop, accent: false);
-        _sectorBtn = AddTrickButton("Сектор: 0", CycleRouletteSector, accent: false);
+        _sectorBtn = new OptionButton { CustomMinimumSize = new Vector2(144, 38), TooltipText = "Сектор магніту" };
+        NoirTheme.StyleSecondary(_sectorBtn, 16);
+        foreach (int pocket in RouletteGame.Wheel)
+            _sectorBtn.AddItem($"Сектор {pocket}");
+        _sectorBtn.ItemSelected += SelectRouletteSector;
+        _trickBar.AddChild(_sectorBtn);
         _magnetBtn = AddTrickButton("Підготувати магніт", PrepareMagnet, accent: true);
         _magnetBtn.ButtonDown += () => { if (!_paused && _magnetQualified) _magnetHeld = true; };
         _magnetBtn.ButtonUp += () => { _magnetHeld = false; Render(); };
@@ -340,6 +358,11 @@ public partial class FirstTable : PanelContainer
             }
         };
         _diceHoldBtn.ButtonUp += ReleaseDice;
+        _diceRulesDialog = CreateHelpDialog("Ставки в костях");
+        _diceRulesDialog.DialogText = "Прохід · 7 або 11: виплата ×2. 2, 3 або 12: казино забирає ставку. Інша сума: повернення.\n\n" +
+            "Дубль · однакові числа: виплата ×4. Інакше казино забирає ставку.";
+        _diceRulesButton = AddTrickButton("Правила ставок",
+            () => _diceRulesDialog.PopupCentered(new Vector2I(600, 230)));
 
         _slotBtn = AddTrickButton("Автомат удачі", () => OpenOptionalLuck("slot"));
         _slotBtn.TooltipText = "Зіграти в автомат, щоб змінити удачу круп'є.";
@@ -354,7 +377,6 @@ public partial class FirstTable : PanelContainer
         TableIcons.Set(_reorderBtn, TableIcon.Reorder, NoirTheme.Cream);
         TableIcons.Set(_peek, TableIcon.Peek, NoirTheme.Cream);
         TableIcons.Set(_swap, TableIcon.Swap, NoirTheme.Cream);
-        TableIcons.Set(_sectorBtn, TableIcon.Target, NoirTheme.Cream);
         TableIcons.Set(_magnetBtn, TableIcon.Magnet, NoirTheme.Cream);
         TableIcons.Set(_pause, TableIcon.Pause, NoirTheme.Cream);
         _pauseIcon = _pause.Icon;
@@ -368,13 +390,22 @@ public partial class FirstTable : PanelContainer
         _pause.Pressed += TogglePause;
     }
 
+    private AcceptDialog CreateHelpDialog(string title)
+    {
+        var dialog = new AcceptDialog { Title = title, OkButtonText = "Закрити", Exclusive = true };
+        AddChild(dialog);
+        dialog.GetLabel().AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        dialog.GetLabel().AddThemeFontSizeOverride("font_size", 18);
+        return dialog;
+    }
+
     private Button AddTrickButton(string text, Action? callback, bool accent = false)
     {
         var btn = new Button { Text = text, CustomMinimumSize = new Vector2(0, 38) };
         if (accent)
-            NoirTheme.StyleAccent(btn, 14);
+            NoirTheme.StyleAccent(btn, 16);
         else
-            NoirTheme.StyleSecondary(btn, 14);
+            NoirTheme.StyleSecondary(btn, 16);
         if (callback is not null)
             btn.Pressed += callback;
         _trickBar.AddChild(btn);
@@ -429,7 +460,8 @@ public partial class FirstTable : PanelContainer
 
     public override void _Input(InputEvent input)
     {
-        if (_interlude is not null || input is not InputEventKey { Keycode: Key.Space } key)
+        if (_interlude is not null || _detailsDialog.Visible || _diceRulesDialog.Visible ||
+            _sectorBtn.GetPopup().Visible || input is not InputEventKey { Keycode: Key.Space } key)
             return;
 
         // Own both press and release so the focused button cannot advance a second time.
@@ -853,16 +885,16 @@ public partial class FirstTable : PanelContainer
         OpenTrick(MicroInput.Trace, "Підготувати керований відскок", "До костей", () =>
         {
             _diceQualified = true;
-            _cause = "Відскок готовий. Утримайте кнопку й відпустіть біля білої мітки.";
+            _cause = "Відскок готовий.";
             ShowDicePlanning();
         });
     }
 
-    private void CycleRouletteSector()
+    private void SelectRouletteSector(long index)
     {
         if (!CanPrepareTrick(CasinoGameType.Roulette) || _magnetQualified || _wheelRules is null)
             return;
-        _selectedPocketIndex = (_selectedPocketIndex + 3) % RouletteGame.Wheel.Count;
+        _selectedPocketIndex = (int)index;
         _wheelManip = new WheelManipulation(_wheelRules, WheelTool.Magnet, _selectedPocketIndex, radius: 2, assisted: ExtendedTiming);
         ShowMagnetPlanning();
         Render();
@@ -879,6 +911,8 @@ public partial class FirstTable : PanelContainer
             : gesture.Contact ? "Мітка в дузі. Подайте імпульс."
             : "Зачекайте, поки мітка ввійде в дугу.";
         _magnetReading.Text = $"Заряд {gesture.Charge:P0}   ·   Нагрів {gesture.Heat:P0}\n{timing}";
+        _magnetReading.AddThemeColorOverride("font_color", gesture.Heat >= _wheelRules!.ExposureHeat ? NoirTheme.Danger
+            : _magnetQualified && gesture.Contact ? new Color("82e2b0") : NoirTheme.Cream);
     }
 
     private void CycleDiceRim()
@@ -896,8 +930,8 @@ public partial class FirstTable : PanelContainer
     private void ShowDicePlanning()
     {
         if (_diceThrow is { } aim && _diceInputRules is { } rules)
-            _diceActor.SetAimState(aim.Rim, DiceRimNames[aim.Rim], _dieOrientation.Top, (float)aim.Power,
-                (float)aim.IdealPower, aim.Power >= rules.ExposurePower, _diceHeld, _diceQualified);
+            _diceActor.SetAimState(aim.Rim, _dieOrientation.Top, (float)aim.Power, (float)aim.IdealPower,
+                (float)aim.ReleaseBand, aim.Power >= rules.ExposurePower, _diceHeld, _diceQualified);
     }
 
     private void ShowHouseDiceHint()
@@ -908,8 +942,8 @@ public partial class FirstTable : PanelContainer
             DiceTableOdds.ExpectedProfit(bets, _dicePlanner!.Preview(face, 100).FaceWeights)).ToArray();
         int best = Array.IndexOf(rimProfit, rimProfit.Max());
         string hint = rimProfit[best] <= regular
-            ? "Найкраща дія за цих ставок: кинути без трюку."
-            : $"Найкращий край: {DiceRimNames[best]} ({DiceRimFaces[best].Top}). Наберіть силу до мітки.";
+            ? "За цих ставок краще кинути без трюку."
+            : $"Рекомендований бортик: {DiceRimNames[best]} · грань {DiceRimFaces[best].Top}";
         _diceActor.SetHouseHint(hint);
     }
 
@@ -1075,8 +1109,10 @@ public partial class FirstTable : PanelContainer
                 _portraits[seat].Position = new Vector2(x, 158);
                 _portraits[seat].SetMood(mood);
                 _seatPlates[seat].Position = new Vector2(x - 155, 232);
-                _seatPlates[seat].Size = new Vector2(310, diceBetsVisible ? 50 : 40);
-                _seatLabels[seat].Size = new Vector2(294, diceBetsVisible ? 46 : 36);
+                bool hasRoundInfo = diceBetsVisible || bjSnap is not null ||
+                    _activeGame == CasinoGameType.Roulette && _roundActive;
+                _seatPlates[seat].Size = new Vector2(310, hasRoundInfo ? 52 : 40);
+                _seatLabels[seat].Size = new Vector2(294, hasRoundInfo ? 48 : 36);
                 _chipStacks[seat].Position = new Vector2(x + 122, 336);
 
                 bool activeSeat = bjSnap?.ActiveSeat == seat;
@@ -1092,13 +1128,13 @@ public partial class FirstTable : PanelContainer
                 {
                     SeatSnapshot s = bjSnap.Seats[seat];
                     chips = Math.Clamp((int)(s.Stake / 3m), 1, 10);
-                    extra = s.Cards.Count > 0 ? $" · {s.Total} очок" : $" · Ставка {s.Stake:0.##}";
+                    extra = $"\nСтавка {s.Stake:0.##}" + (s.Cards.Count > 0 ? $" · {s.Total} очок" : "");
                 }
                 else if (_activeGame == CasinoGameType.Roulette && seat < _rouletteSeatBets.Count && _roundActive)
                 {
                     var bet = _rouletteSeatBets[seat].Bet;
                     chips = Math.Clamp(bet.Stake / 3, 1, 10);
-                    extra = $" · {FormatRouletteBet(bet)}";
+                    extra = $"\n{FormatRouletteBet(bet)}";
                 }
                 else if (diceBetsVisible && seat < _diceSeatBets.Count)
                 {
@@ -1135,13 +1171,25 @@ public partial class FirstTable : PanelContainer
             else if (!_roundActive)
                 _briefingPanel.ShowBriefing(_shiftName, _profitTarget, _roundLimit, tableName);
 
-            string profitStr = string.IsNullOrEmpty(_roundLog) ? "" : $" | Прибуток: {_lastRoundProfit:+0.##;-0.##;0}";
-            _toastLabel.Text = string.IsNullOrEmpty(_roundLog) && string.IsNullOrEmpty(_cause)
-                ? showBj && bjSnap!.Phase is (RoundPhase.BetsClosed or RoundPhase.ClientTurns) ? "Кнопка трюку відкриває мінігру. Успіх дозволяє виконати обрану дію."
-                    : showDice ? "Для відскоку виберіть край і пройдіть мінігру. Звичайний кидок доступний одразу."
-                    : showWheel ? "Виберіть сектор і пройдіть мінігру для магніту. Звичайне обертання доступне одразу."
-                    : "Пробіл виконує основну дію. Esc відкриває паузу."
-                : $"{_roundLog}{profitStr}" + (string.IsNullOrEmpty(_cause) ? "" : $"  —  {_cause}");
+            bool showResult = !string.IsNullOrEmpty(_roundLog);
+            string profit = $"Прибуток: {_lastRoundProfit:+0.##;-0.##;0}";
+            _resultDetails.Visible = showResult;
+            _toastLabel.Size = new Vector2(showResult ? 1062 : 1200, 38);
+            if (showResult)
+            {
+                string outcome = showWheel ? _roundLog.Split(" · ", 2)[0] : _roundLog;
+                _toastLabel.Text = $"{outcome}   ·   {profit}";
+                _detailsDialog.DialogText = $"{_roundLog}\n{profit}" +
+                    (string.IsNullOrEmpty(_cause) ? "" : $"\n\n{_cause}");
+            }
+            else
+            {
+                _toastLabel.Text = !string.IsNullOrEmpty(_cause) ? _cause
+                    : showBj && bjSnap!.Phase is (RoundPhase.BetsClosed or RoundPhase.ClientTurns) ? "Трюк відкриває вправу."
+                    : showDice ? "Можна кинути одразу або підготувати відскок."
+                    : showWheel ? "Можна крутити одразу або підготувати магніт."
+                    : "Пробіл — дія раунду. Esc — пауза.";
+            }
         }
 
         UpdateButtons();
@@ -1186,7 +1234,7 @@ public partial class FirstTable : PanelContainer
 
         _sectorBtn.Visible = isRoulette;
         _sectorBtn.Disabled = _paused || _magnetQualified;
-        _sectorBtn.Text = $"Сектор: {RouletteGame.Wheel[_selectedPocketIndex]}";
+        _sectorBtn.Select(_selectedPocketIndex);
         _magnetBtn.Visible = isRoulette;
         _magnetBtn.Disabled = _paused;
         _magnetBtn.Text = _magnetQualified ? "Магніт (тримати)" : "Підготувати магніт";
@@ -1194,6 +1242,7 @@ public partial class FirstTable : PanelContainer
         _rimBtn.Visible = isDice;
         _rimBtn.Disabled = _paused || _diceQualified;
         _rimBtn.Text = $"Змінити бортик · {DiceRimNames[_selectedRim]}";
+        _diceRulesButton.Visible = isDice;
         _diceHoldBtn.Visible = isDice;
         _diceHoldBtn.Disabled = _paused;
         _diceHoldBtn.Text = _diceQualified ? "Утримати для відскоку" : "Підготувати відскок";

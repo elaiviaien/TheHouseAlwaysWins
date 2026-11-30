@@ -27,7 +27,7 @@ public partial class RiskGauge : Control
         _reading.Position = new Vector2(43, 0);
         _reading.Size = new Vector2(Size.X - 43, 25);
         AddChild(_reading);
-        _level = NoirTheme.Body("", 14, NoirTheme.Muted);
+        _level = NoirTheme.Body("", 16, NoirTheme.Muted);
         _level.Position = new Vector2(43, 44);
         _level.Size = new Vector2(Size.X - 43, 24);
         AddChild(_level);

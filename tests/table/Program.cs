@@ -105,8 +105,26 @@ var memoryChallenge = new MicroChallenge(MicroInput.Memory, microConfig, new See
 memoryChallenge.Tick(1.2, paused: false);
 foreach (int symbol in memoryChallenge.Sequence)
     memoryChallenge.Submit(symbol);
+if (memoryChallenge.Finished || !memoryChallenge.MemoryReady)
+    throw new InvalidOperationException("Memory must collect the whole answer before confirmation.");
+memoryChallenge.ConfirmMemory();
 if (!memoryChallenge.Finished || !memoryChallenge.Success)
     throw new InvalidOperationException("Memory micro-challenge must succeed when reproducing the exact sequence.");
+
+var editableMemory = new MicroChallenge(MicroInput.Memory, microConfig, new SeededRandom(14));
+editableMemory.Tick(editableMemory.ObserveSeconds + 0.01, paused: false);
+for (int i = 0; i < editableMemory.Sequence.Count; i++)
+{
+    int digit = editableMemory.Sequence[i];
+    editableMemory.Submit(i == 2 ? (digit + 1) % 4 : digit);
+    if (editableMemory.Finished)
+        throw new InvalidOperationException("A digit must not end the attempt before confirmation.");
+}
+editableMemory.EraseMemoryDigit();
+editableMemory.Submit(editableMemory.Sequence[^1]);
+editableMemory.ConfirmMemory();
+if (!editableMemory.Finished || editableMemory.Success || !editableMemory.Reason.Contains("№3"))
+    throw new InvalidOperationException("Memory must report the first wrong digit after confirmation.");
 
 // 5. Точний слід (Trace)
 var traceChallenge = new MicroChallenge(MicroInput.Trace, microConfig, new SeededRandom(15));

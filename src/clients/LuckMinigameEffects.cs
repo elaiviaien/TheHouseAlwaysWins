@@ -32,24 +32,20 @@ public static class LuckMinigameEffects
         IRandom random,
         int? guestSeat = null)
     {
-        ArgumentNullException.ThrowIfNull(luck);
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(random);
-        settings.Validate();
-        CheckTarget(luck, target, guestSeat);
+        CheckInputs(luck, target, settings, random, guestSeat);
 
-        int r1 = CheckedRandom.Next(random, settings.SlotSymbolCount);
-        int r2 = CheckedRandom.Next(random, settings.SlotSymbolCount);
-        int r3 = CheckedRandom.Next(random, settings.SlotSymbolCount);
+        int left = CheckedRandom.Next(random, settings.SlotSymbolCount);
+        int middle = CheckedRandom.Next(random, settings.SlotSymbolCount);
+        int right = CheckedRandom.Next(random, settings.SlotSymbolCount);
 
         int delta;
         string reason;
-        if (r1 == r2 && r2 == r3)
+        if (left == middle && middle == right)
         {
             delta = settings.SlotJackpotDelta;
             reason = "Казино-автомат: три однакові символи.";
         }
-        else if (r1 == r2 || r2 == r3 || r1 == r3)
+        else if (left == middle || middle == right || left == right)
         {
             delta = settings.SlotPairDelta;
             reason = "Казино-автомат: збіг пари символів.";
@@ -61,7 +57,7 @@ public static class LuckMinigameEffects
         }
 
         LuckSnapshot snapshot = Apply(luck, target, guestSeat, delta, reason);
-        return new SlotSpinOutcome(r1, r2, r3, snapshot);
+        return new SlotSpinOutcome(left, middle, right, snapshot);
     }
 
     public static CoinFlipOutcome FlipCoin(
@@ -72,11 +68,7 @@ public static class LuckMinigameEffects
         IRandom random,
         int? guestSeat = null)
     {
-        ArgumentNullException.ThrowIfNull(luck);
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(random);
-        settings.Validate();
-        CheckTarget(luck, target, guestSeat);
+        CheckInputs(luck, target, settings, random, guestSeat);
 
         bool heads = CheckedRandom.Next(random, 2) == 0;
         bool won = heads == guessHeads;
@@ -87,18 +79,33 @@ public static class LuckMinigameEffects
         return new CoinFlipOutcome(heads, guessHeads, won, snapshot);
     }
 
-    private static void CheckTarget(LuckState luck, LuckTarget target, int? guestSeat)
+    private static void CheckInputs(
+        LuckState luck, LuckTarget target, LuckGamesSettings settings, IRandom random, int? guestSeat)
     {
-        if (guestSeat is null)
-            return;
-        if (target != LuckTarget.Guests)
-            throw new ArgumentException("Only guest luck can target a seat.", nameof(guestSeat));
-        luck.LuckOfGuest(guestSeat.Value);
+        ArgumentNullException.ThrowIfNull(luck);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(random);
+        settings.Validate();
+
+        if (target is not (LuckTarget.Dealer or LuckTarget.Guests))
+            throw new ArgumentOutOfRangeException(nameof(target));
+        if (guestSeat is int seat)
+        {
+            if (target != LuckTarget.Guests)
+                throw new ArgumentException("Only guest luck can target a seat.", nameof(guestSeat));
+            luck.LuckOfGuest(seat);
+        }
     }
 
     // Виграш гравця в автоматі чи монетці знижує удачу гостей: обраного гостя або всіх за столом.
-    private static LuckSnapshot Apply(LuckState luck, LuckTarget target, int? guestSeat, int delta, string reason) =>
-        target == LuckTarget.Dealer ? luck.ApplyModifier(delta, 0, reason)
-        : guestSeat is int seat ? luck.ApplyGuestModifier(seat, -delta, $"{reason} Гість {seat + 1}.")
-        : luck.ApplyModifier(0, -delta, reason);
+    private static LuckSnapshot Apply(LuckState luck, LuckTarget target, int? guestSeat, int delta, string reason)
+    {
+        if (target == LuckTarget.Dealer)
+            return luck.ApplyModifier(delta, 0, reason);
+
+        if (guestSeat is int seat)
+            return luck.ApplyGuestModifier(seat, -delta, $"{reason} Гість {seat + 1}.");
+
+        return luck.ApplyModifier(0, -delta, reason);
+    }
 }

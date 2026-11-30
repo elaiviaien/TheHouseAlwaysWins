@@ -19,10 +19,13 @@ public sealed class RiskRecoveryTracker
     private readonly RiskRecoveryConfig _config;
     private int _cleanRoundStreak;
 
-    public RiskRecoveryTracker(RiskRecoveryConfig config)
+    public RiskRecoveryTracker(RiskRecoveryConfig config, int cleanRoundStreak = 0)
     {
         ArgumentNullException.ThrowIfNull(config);
         config.Validate();
+        if (cleanRoundStreak < 0 || cleanRoundStreak >= config.CleanRoundsForRelief)
+            throw new ArgumentOutOfRangeException(nameof(cleanRoundStreak));
+        _cleanRoundStreak = cleanRoundStreak;
         _config = config;
     }
 

@@ -9,6 +9,7 @@ namespace House.Screens;
 
 public partial class GameRoot : Control
 {
+    private static readonly PackedScene MainMenuScene = GD.Load<PackedScene>("res://src/screens/MainMenuScreen.tscn");
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
     private AudioController _audio = null!;
@@ -17,22 +18,20 @@ public partial class GameRoot : Control
     private SettingsStore _settingsStore = null!;
     private PlayerSettings _playerSettings = null!;
     private string _checkpointPath = "";
+    private bool _verificationMode = false;
+
+    private int NextSeed(int fixedSeed) => _verificationMode ? fixedSeed : Random.Shared.Next();
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
-
-        _audio = new AudioController();
-        AddChild(_audio);
-
-        _screenHost = new Control();
-        _screenHost.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(_screenHost);
+        _audio = GetNode<AudioController>("Audio");
+        _screenHost = GetNode<Control>("ScreenHost");
 
         _settingsConfig = ReadJson<SettingsConfig>("res://src/screens/config/settings.json");
         _settingsConfig.Validate();
 
         string userDir = ProjectSettings.GlobalizePath("user://");
+        StartVerification(ref userDir);
         _settingsStore = new SettingsStore(Path.Combine(userDir, "settings.json"));
         _checkpointPath = Path.Combine(userDir, "checkpoint.json");
 
@@ -47,33 +46,21 @@ public partial class GameRoot : Control
 
         ApplySettings(_playerSettings);
 
-        bool smoke = OS.GetCmdlineUserArgs().Contains("--smoke-test")
-            || OS.GetCmdlineArgs().Contains("--smoke-test")
-            || System.Environment.GetEnvironmentVariable("HOUSE_SMOKE_TEST") == "1";
-
-        bool capture = OS.GetCmdlineUserArgs().Contains("--capture-screens")
-            || OS.GetCmdlineArgs().Contains("--capture-screens")
-            || System.Environment.GetEnvironmentVariable("HOUSE_CAPTURE_SCREENS") == "1";
-
-        if (capture)
-        {
-            CallDeferred(nameof(RunScreenCapture));
-            return;
-        }
-
-        if (smoke)
-        {
-            CallDeferred(nameof(RunAutomatedSmoke));
-            return;
-        }
-
-        ShowMainMenu();
+        if (!_verificationMode)
+            ShowMainMenu();
     }
+
+    partial void StartVerification(ref string userDir);
 
     private void ApplySettings(PlayerSettings settings)
     {
         _playerSettings = settings;
         _audio.ApplySettings(settings);
+        bool fullscreen = DisplayServer.WindowGetMode() is
+            DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+        if (fullscreen != settings.Fullscreen)
+            DisplayServer.WindowSetMode(settings.Fullscreen
+                ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
     }
 
     private void SetScreen(Control screen)
@@ -93,84 +80,167 @@ public partial class GameRoot : Control
     {
         if (!File.Exists(_checkpointPath))
             return null;
-        return ShiftCheckpointStore.Deserialize(File.ReadAllText(_checkpointPath));
+        var checkpoint = ShiftCheckpointStore.Deserialize(File.ReadAllText(_checkpointPath));
+        var shift = ReadJson<ShiftProgressionConfig>("res://src/core/config/shifts.json").ForShift(checkpoint.ShiftIndex);
+        int maximum = ReadJson<House.Risk.RiskSettings>("res://src/risk/config/first-shift.json").Maximum;
+        var recovery = ReadJson<House.Risk.ShiftRiskBalance>("res://src/risk/config/shift-balance.json").Recovery;
+        if (checkpoint.CleanRoundStreak >= recovery.CleanRoundsForRelief ||
+            checkpoint.BossAnger > maximum || checkpoint.CrowdSuspicion > maximum ||
+            checkpoint.CompletedRounds > shift.RoundLimit ||
+            (checkpoint.GuestLuck is { } guests && guests.Length != shift.GuestCount))
+            throw new InvalidOperationException("Checkpoint does not match the shift configuration.");
+        return checkpoint;
     }
 
     private void SaveCheckpoint(ShiftCheckpoint cp)
     {
+        byte[] contents = System.Text.Encoding.UTF8.GetBytes(ShiftCheckpointStore.Serialize(cp));
         Directory.CreateDirectory(Path.GetDirectoryName(_checkpointPath)!);
-        File.WriteAllText(_checkpointPath, ShiftCheckpointStore.Serialize(cp));
+        string temporaryPath = $"{_checkpointPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var output = new FileStream(temporaryPath, FileMode.CreateNew, System.IO.FileAccess.Write, FileShare.None))
+            {
+                output.Write(contents);
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(temporaryPath, _checkpointPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
+    }
+
+    private void TrySaveCheckpoint(ShiftCheckpoint checkpoint)
+    {
+        try
+        {
+            SaveCheckpoint(checkpoint);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowCheckpointError("Не вдалося зберегти зміну. Гру можна продовжити.");
+        }
     }
 
     private void ShowMainMenu()
     {
-        var menu = new MainMenuScreen(HasCheckpoint());
+        var menu = MainMenuScene.Instantiate<MainMenuScreen>();
+        menu.HasCheckpoint = HasCheckpoint();
         menu.StartShiftRequested += () =>
         {
-            if (File.Exists(_checkpointPath))
-                File.Delete(_checkpointPath);
+            try
+            {
+                if (menu.HasCheckpoint)
+                    File.Delete(_checkpointPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ShowCheckpointError("Не вдалося видалити попереднє збереження. Нову зміну не розпочато.");
+                return;
+            }
             ShowTable(checkpoint: null, practiceMode: null);
         };
-        menu.ContinueShiftRequested += () => ShowTable(LoadCheckpoint(), practiceMode: null);
-        menu.TutorialRequested += ShowTutorial;
-        menu.GuideRequested += ShowGuide;
+        menu.ContinueShiftRequested += ContinueCampaign;
+        menu.TutorialRequested += () => ShowTraining();
         menu.MinigamesRequested += ShowCatalog;
         menu.SettingsRequested += ShowSettings;
         menu.QuitRequested += QuitFromMenu;
         SetScreen(menu);
     }
 
+    private void ContinueCampaign()
+    {
+        ShiftCheckpoint? checkpoint;
+        try
+        {
+            checkpoint = LoadCheckpoint();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+            or ArgumentException or InvalidOperationException)
+        {
+            ShowCheckpointError("Не вдалося прочитати контрольну точку. Файл збереження залишився на місці.");
+            return;
+        }
+
+        if (checkpoint is null)
+        {
+            ShowMainMenu();
+            ShowCheckpointError("Контрольна точка відсутня.");
+            return;
+        }
+
+        ShowTable(checkpoint, practiceMode: null);
+    }
+
+    private void ShowCheckpointError(string message)
+    {
+        var dialog = GetNode<AcceptDialog>("CheckpointError");
+        dialog.DialogText = message;
+        dialog.PopupCentered();
+    }
+
     private async void QuitFromMenu() => await QuitAfterAudioStops(0);
 
     private async Task QuitAfterAudioStops(int exitCode)
     {
-        _audio.StopPlayback();
         SceneTree tree = GetTree();
-        // Дайте аудіомікшеру завершити обробку зупинених потоків.
-        await ToSignal(tree.CreateTimer(0.05), SceneTreeTimer.SignalName.Timeout);
+        // Виплата може стати в чергу в останньому кадрі тесту.
+        await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        _audio.StopPlayback();
+        // Мікшер працює за реальним часом навіть у режимі --fixed-fps.
+        await Task.Delay(100);
         tree.Quit(exitCode);
     }
 
-    private void ShowTutorial()
+    private FirstTable ShowTraining() => ShowTable(null, null, training: true);
+
+    private void ShowDetailedRules()
     {
-        var cfg = ReadJson<TutorialConfig>("res://src/screens/config/tutorial.json");
-        var tutorial = new TutorialScreen(cfg);
-        tutorial.StartShiftRequested += () => ShowTable(checkpoint: null, practiceMode: null);
-        tutorial.Closed += ShowMainMenu;
-        SetScreen(tutorial);
+        var reference = new TutorialScreen(ReadJson<TutorialConfig>("res://src/screens/config/tutorial.json"));
+        reference.Closed += ShowGuide;
+        SetScreen(reference);
     }
 
     private void ShowGuide()
     {
         var cfg = ReadJson<FirstGameGuideConfig>("res://src/screens/config/first-game-guide.json");
         var guide = new FirstGameGuideScreen(cfg);
-        guide.Closed += ShowMainMenu;
+        guide.Closed += ShowCatalog;
+        guide.DetailedRulesRequested += ShowDetailedRules;
         SetScreen(guide);
     }
 
     private void ShowCatalog()
     {
         var entries = ReadJson<List<MinigameCatalogEntry>>("res://src/screens/config/minigames.json");
-        var catalog = new MinigameCatalogScreen(entries);
+        var catalog = GD.Load<PackedScene>("res://src/screens/MinigameCatalogScreen.tscn").Instantiate<MinigameCatalogScreen>();
+        catalog.Configure(entries);
         catalog.MinigameSelected += LaunchFromCatalog;
+        catalog.GuideRequested += ShowGuide;
         catalog.Closed += ShowMainMenu;
         SetScreen(catalog);
     }
 
     private void ShowSettings()
     {
-        var settings = new SettingsScreen(_settingsConfig, _settingsStore, _playerSettings);
+        var settings = GD.Load<PackedScene>("res://src/screens/SettingsScreen.tscn").Instantiate<SettingsScreen>();
+        settings.Configure(_settingsConfig, _settingsStore, _playerSettings);
         settings.SettingsApplied += ApplySettings;
         settings.Closed += ShowMainMenu;
         SetScreen(settings);
     }
 
-    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode, bool saveProgress = true)
+    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode, bool saveProgress = true,
+        bool training = false)
     {
         PackedScene scene = ResourceLoader.Load<PackedScene>("res://src/table/FirstTable.tscn");
         var table = scene.Instantiate<FirstTable>();
         table.ExtendedTiming = _playerSettings.ExtendedTiming;
         table.PracticeTableMode = practiceMode;
+        table.IsTraining = training;
         table.ExitToMenuRequested += () =>
         {
             if (practiceMode is not null)
@@ -178,15 +248,16 @@ public partial class GameRoot : Control
             else
                 ShowMainMenu();
         };
-        if (practiceMode is null && saveProgress)
-            table.CheckpointSaved += SaveCheckpoint;
+        if (!training && practiceMode is null && saveProgress)
+            table.CheckpointSaved += TrySaveCheckpoint;
         table.SfxRequested += sfx => _audio.PlaySfx(sfx);
         SetScreen(table);
 
         if (checkpoint is not null)
             table.RestoreCheckpoint(checkpoint);
         else
-            table.StartNewCampaign(0);
+            // Перша навчальна роздача показує, як рука на 15 може перебрати.
+            table.StartNewCampaign(seed: training ? 88 : NextSeed(19));
 
         return table;
     }
@@ -204,253 +275,12 @@ public partial class GameRoot : Control
             case "dice":
                 ShowTable(null, CasinoGameType.Dice);
                 break;
-            case "deck":
-            {
-                var overlay = new DeckCheckOverlay(_playerSettings.ExtendedTiming);
-                overlay.Closed += ShowCatalog;
-                overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
-                SetScreen(overlay);
-                break;
-            }
-            case "coins":
-            {
-                var overlay = new CoinFlickOverlay();
-                overlay.Closed += ShowCatalog;
-                overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
-                SetScreen(overlay);
-                break;
-            }
-            case "micro-Hold":
-                LaunchMicro(MicroInput.Hold, "Ритм руху");
-                break;
-            case "micro-Memory":
-                LaunchMicro(MicroInput.Memory, "Пам'ять карт");
-                break;
-            case "micro-Track":
-                LaunchMicro(MicroInput.Track, "Стеження за картою");
-                break;
-            case "micro-Search":
-                LaunchMicro(MicroInput.Search, "Змінена ставка");
-                break;
-            case "micro-Trace":
-                LaunchMicro(MicroInput.Trace, "Точний слід");
-                break;
             default:
-                ShowCatalog();
+                if (TableExercise.Find(id) is { } exercise)
+                    SetScreen(exercise.Open(NextSeed(exercise.PracticeSeed), _playerSettings.ExtendedTiming, _ => ShowCatalog(), _audio.PlaySfx));
+                else
+                    ShowCatalog();
                 break;
-        }
-    }
-
-    private void LaunchMicro(MicroInput input, string title)
-    {
-        var overlay = new MicroChallengeOverlay(input, title);
-        overlay.Closed += ShowCatalog;
-        overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
-        SetScreen(overlay);
-    }
-
-    private async void RunScreenCapture()
-    {
-        try
-        {
-            string outDir = System.Environment.GetEnvironmentVariable("HOUSE_CAPTURE_DIR")
-                ?? ProjectSettings.GlobalizePath("user://captures");
-            Directory.CreateDirectory(outDir);
-
-            async Task Snap(string name, double waitSec = 0.25)
-            {
-                await ToSignal(GetTree().CreateTimer(waitSec), SceneTreeTimer.SignalName.Timeout);
-                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                string file = Path.Combine(outDir, name + ".png");
-                Error error = GetViewport().GetTexture().GetImage().SavePng(file);
-                if (error != Error.Ok)
-                    throw new IOException($"Could not write {file}: {error}.");
-                GD.Print("CAPTURED: " + file);
-            }
-
-            ShowMainMenu();
-            await Snap("01-menu");
-
-            ShowTutorial();
-            await Snap("02-tutorial");
-
-            ShowGuide();
-            await Snap("03-guide");
-
-            ShowCatalog();
-            await Snap("04-catalog");
-
-            ShowSettings();
-            await Snap("05-settings");
-
-            FirstTable bj = ShowTable(null, CasinoGameType.Blackjack);
-            bj.Advance(); // start round + bets
-            bj.Advance(); // deal cards
-            await Snap("19-blackjack-deal", 0.12);
-            await Snap("06-blackjack", 0.35);
-
-            FirstTable wheel = ShowTable(null, CasinoGameType.Roulette);
-            wheel.Advance(); // start roulette round
-            await Snap("07-roulette", 0.35);
-
-            FirstTable dice = ShowTable(null, CasinoGameType.Dice);
-            dice.Advance(); // start dice round
-            await Snap("08-dice", 0.35);
-            if (GetViewport().GuiGetHoveredControl() is null)
-                GetViewport().NotifyMouseEntered();
-            ButtonControl(dice, "Підготувати відскок").EmitSignal(Button.SignalName.Pressed);
-            var diceExercise = dice.GetNode<MicroChallengeOverlay>("ShiftInterlude");
-            await Snap("26-dice-preparation");
-            await CompleteTrace(diceExercise, dice.TrickSeed(1));
-            ButtonControl(diceExercise, "До костей").EmitSignal(Button.SignalName.Pressed);
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            Vector2 bounce = ButtonControl(dice, "Утримати для відскоку").GetGlobalRect().GetCenter();
-            SendClick(bounce, true);
-            await Snap("20-dice-hold", 0.4);
-            SendClick(bounce, false);
-
-            LaunchFromCatalog("coins");
-            await Snap("09-coin-flick", 0.3);
-
-            LaunchFromCatalog("deck");
-            await Snap("10-deck-check", 0.3);
-
-            LaunchFromCatalog("micro-Hold");
-            await Snap("11-micro-hold", 0.3);
-
-            await Snap("12-micro-warning", 0.4);
-            LaunchFromCatalog("micro-Memory");
-            await Snap("13-micro-memory");
-            LaunchFromCatalog("micro-Track");
-            await Snap("14-micro-track");
-            LaunchFromCatalog("micro-Search");
-            await Snap("15-micro-search");
-            LaunchFromCatalog("micro-Trace");
-            await Snap("16-micro-trace");
-
-            LaunchFromCatalog("deck");
-            await Snap("17-deck-answer", 1.55);
-
-            FirstTable summary = ShowTable(null, null, saveProgress: false);
-            for (int step = 0; !summary.IsShiftFinished && step < 50; step++)
-                summary.Advance();
-            if (!summary.IsShiftFinished)
-                throw new InvalidOperationException("Could not reach the shift summary.");
-            await Snap("18-shift-summary");
-
-            FirstTable firstShift = ShowTable(null, null, saveProgress: false);
-            PlayFirstRound(firstShift);
-            ButtonControl(firstShift, "Автомат удачі").EmitSignal(Button.SignalName.Pressed);
-            var slot = firstShift.GetNode<LuckGameOverlay>("ShiftInterlude");
-            ButtonControl(slot, "Крутити барабани").EmitSignal(Button.SignalName.Pressed);
-            await Snap("22-slot-spin", 0.35);
-            await Snap("23-slot-result", 1);
-
-            FirstTable coinTable = ShowTable(null, null, saveProgress: false);
-            ButtonControl(coinTable, "Монетка удачі").EmitSignal(Button.SignalName.Pressed);
-            var coin = coinTable.GetNode<LuckGameOverlay>("ShiftInterlude");
-            ButtonControl(coin, "Герб").EmitSignal(Button.SignalName.Pressed);
-            await Snap("24-coin-flip", 0.38);
-            await Snap("25-coin-result", 0.8);
-
-            FirstTable swapTable = ShowTable(null, CasinoGameType.Blackjack);
-            swapTable.Advance();
-            swapTable.Advance();
-            ButtonControl(swapTable, "Підміна").EmitSignal(Button.SignalName.Pressed);
-            await Snap("21-swap-exercise");
-
-            FirstTable missedTrick = ShowTable(null, CasinoGameType.Roulette);
-            missedTrick.Advance();
-            ButtonControl(missedTrick, "Підготувати магніт").EmitSignal(Button.SignalName.Pressed);
-            var missedExercise = missedTrick.GetNode<MicroChallengeOverlay>("ShiftInterlude");
-            ButtonControl(missedExercise, "Подати імпульс").EmitSignal(Button.SignalName.Pressed);
-            await Snap("27-trick-failure");
-
-            GD.Print("CAPTURE COMPLETE");
-            await QuitAfterAudioStops(0);
-        }
-        catch (Exception ex)
-        {
-            GD.PushError($"CAPTURE FAILED: {ex}");
-            await QuitAfterAudioStops(1);
-        }
-    }
-
-    private async void RunAutomatedSmoke()
-    {
-        try
-        {
-            GD.Print("SMOKE: Starting end-to-end Godot verification...");
-
-            ShowMainMenu();
-            GD.Print("SMOKE: PASS MainMenuScreen");
-
-            ShowTutorial();
-            GD.Print("SMOKE: PASS TutorialScreen");
-
-            ShowGuide();
-            GD.Print("SMOKE: PASS FirstGameGuideScreen");
-
-            ShowCatalog();
-            GD.Print("SMOKE: PASS MinigameCatalogScreen");
-
-            ShowSettings();
-            GD.Print("SMOKE: PASS SettingsScreen");
-
-            foreach (string id in new[] { "deck", "coins", "micro-Hold", "micro-Memory", "micro-Track", "micro-Search", "micro-Trace" })
-            {
-                LaunchFromCatalog(id);
-                GD.Print($"SMOKE: PASS Catalog minigame '{id}'");
-            }
-
-            // Play through all 3 shifts (rotating Blackjack, Roulette, Dice)
-            FirstTable table = ShowTable(null, null);
-            var seenGames = new HashSet<CasinoGameType>();
-            int safety = 0;
-            for (int expectedShift = 0; expectedShift < 3; expectedShift++)
-            {
-                if (table.CurrentShiftIndex != expectedShift)
-                    throw new InvalidOperationException($"Expected shift {expectedShift}, got {table.CurrentShiftIndex}.");
-
-                while (!table.IsShiftFinished && safety++ < 400)
-                {
-                    seenGames.Add(table.ActiveGame);
-                    table.Advance();
-                    if (table.HasNode("ShiftInterlude"))
-                        throw new InvalidOperationException("An honest round unexpectedly opened a minigame.");
-                }
-                if (!table.IsShiftFinished)
-                    throw new InvalidOperationException($"Shift {expectedShift} did not finish within step limit.");
-                GD.Print($"SMOKE: PASS Shift {expectedShift + 1}/3 completed ({table.CompletedRounds} rounds)");
-
-                if (expectedShift < 2)
-                    table.Advance(); // advance to next shift
-            }
-
-            GD.Print("SMOKE: PASS Honest rounds advance without opening trick exercises");
-
-            if (seenGames.Count < 3)
-                throw new InvalidOperationException($"Expected all 3 tables (Blackjack, Roulette, Dice), saw only {seenGames.Count}.");
-            GD.Print("SMOKE: PASS All 3 tables (Blackjack, Roulette, Dice) played across 3 shifts");
-
-            // Verify checkpoint save & restore
-            ShiftCheckpoint? saved = LoadCheckpoint();
-            if (saved is null)
-                throw new InvalidOperationException("Expected checkpoint to be saved after shift.");
-            FirstTable restored = ShowTable(saved, null);
-            restored.TogglePause();
-            restored.TogglePause();
-            GD.Print("SMOKE: PASS Checkpoint restore & pause toggle");
-
-            await CheckPolishedInputs();
-
-            GD.Print("SMOKE: ALL CHECKS PASSED");
-            await QuitAfterAudioStops(0);
-        }
-        catch (Exception ex)
-        {
-            GD.PushError($"SMOKE FAILED: {ex}");
-            await QuitAfterAudioStops(1);
         }
     }
 

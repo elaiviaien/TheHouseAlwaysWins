@@ -12,10 +12,8 @@ public partial class AudioController : Node
 
     public override void _Ready()
     {
-        _music = new AudioStreamPlayer { Name = "MusicPlayer" };
-        _sfx = new AudioStreamPlayer { Name = "SfxPlayer" };
-        AddChild(_music);
-        AddChild(_sfx);
+        _music = GetNode<AudioStreamPlayer>("MusicPlayer");
+        _sfx = GetNode<AudioStreamPlayer>("SfxPlayer");
 
         AudioStream? score = LoadStream("noir-score");
         if (score is AudioStreamWav wav)

@@ -1,56 +1,47 @@
 using Godot;
+using House.Risk;
 
 namespace House.Table;
 
 public partial class GuestPortraitActor : Node2D
 {
-    public int Seat { get; set; }
     private Sprite2D _head = null!;
     private AtlasTexture[] _expressions = Array.Empty<AtlasTexture>();
     private int _mood = -1;
-    private double _idleClock;
-    private bool _paused;
-    private Tween? _reaction;
 
     public override void _Ready()
     {
-        _head = new Sprite2D { Scale = new Vector2(0.36f, 0.36f) };
-        AddChild(_head);
+        _head = GetNode<Sprite2D>("Head");
 
-        string[] files = { "clients-noir-v1", "clients-watching-v1", "clients-alarmed-v1" };
-        _expressions = files.Select(file =>
+        var neutral = (AtlasTexture)_head.Texture;
+        _expressions = new[]
         {
-            Texture2D tex = GD.Load<Texture2D>($"res://assets/art/reference/{file}.png");
-            int idx = Math.Clamp(Seat, 0, 2);
-            return new AtlasTexture { Atlas = tex, Region = new Rect2(idx * 724, 0, 724, 440) };
-        }).ToArray();
+            neutral,
+            Expression("clients-watching-v1", neutral.Region),
+            Expression("clients-alarmed-v1", neutral.Region)
+        };
 
-        _idleClock = Seat * 1.4;
-        SetMood(0);
+        SetMood(RiskAlertLevel.Calm);
     }
 
-    public void SetMood(int mood)
+    private static AtlasTexture Expression(string file, Rect2 region) => new()
     {
-        int clamped = Math.Clamp(mood, 0, 2);
-        if (_mood == clamped || _expressions.Length == 0)
-            return;
-        _mood = clamped;
-        _head.Texture = _expressions[_mood];
-        _reaction?.Kill();
-        _reaction = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-        _reaction.TweenProperty(_head, "scale", _mood == 2 ? new Vector2(0.385f, 0.385f) : new Vector2(0.36f, 0.36f), 0.22);
-        _reaction.TweenProperty(_head, "rotation", _mood == 0 ? 0f : (_mood == 1 ? -0.03f : 0.04f), 0.22);
-    }
+        Atlas = GD.Load<Texture2D>($"res://assets/art/reference/{file}.png"),
+        Region = region
+    };
 
-    public void SetPaused(bool paused) => _paused = paused;
-
-    public override void _Process(double delta)
+    public void SetMood(RiskAlertLevel level)
     {
-        if (_paused || _head is null)
+        int expression = level switch
+        {
+            RiskAlertLevel.Calm => 0,
+            RiskAlertLevel.Caution => 1,
+            RiskAlertLevel.Danger or RiskAlertLevel.Critical => 2,
+            _ => throw new ArgumentOutOfRangeException(nameof(level))
+        };
+        if (_mood == expression)
             return;
-        _idleClock += delta * 1.65;
-        _head.Position = new Vector2(0, (float)Math.Sin(_idleClock) * 3.5f);
+        _mood = expression;
+        _head.Texture = _expressions[expression];
     }
-
-    public override void _ExitTree() => _reaction?.Kill();
 }

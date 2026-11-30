@@ -1,38 +1,49 @@
 # The House Always Wins
 
-Нуарна гра про круп'є в казино на **Godot 4.7.2 (.NET / C#)**.
+Ти круп'є в підпільному казино. За три зміни треба виконати план прибутку. Можна чесно вести блекджек, рулетку й кості, а можна підглянути карту, втрутитися магнітом або підготувати відскок. Якщо гості помітять трюк, зросте підозра.
 
-## Можливості версії
-- **Три столи з випадковою ротацією:** Блекджек (підглядання, перекладання, підміна карти), Європейська рулетка (імпульс, заряд і нагрів магніту), Кості (підготовка відскоку від бортика).
-- **Три зміни зі зростанням складності:** план прибутку, окремий гаманець круп'є (зарплата, бонус, чайові, журнал грошей), збереження та «Продовжити».
-- **Удача й ризик:** удача круп'є та кожного гостя (`X/100`), казино-автомат і підкидання монетки, шкали гніву боса й підозри залу з текстовими причинами.
-- **Меню, навчання, ілюстрований гайд та каталог мініігор:** «Фішки на сукні», «Перевірка колоди», «Ритм руху», «Пам'ять карт», «Стеження за картою», «Змінена ставка», «Точний слід».
-- **Налаштування й звук:** окрема гучність музики та ефектів, вимкнення звуку, повний екран, розширені таймінги (допомога з точними діями), пауза (`Esc`).
+Першого разу зручніше почати з «Навчання». Якщо хочеш одразу спробувати конкретний стіл чи вправу, відкрий «Мініігри». Там же є посібник і докладні правила. Кампанія зберігається між раундами. Повернутися до гри можна через «Продовжити зміну».
+
+Докладніше про правила й цілі є в [GDD](GDD.md).
 
 ## Запуск і збірка
 
-### Автотести (без Godot)
-```bash
-dotnet run --project tests/core/House.Core.Checks.csproj
-dotnet run --project tests/clients/House.Clients.Checks.csproj
-dotnet run --project tests/risk/House.Risk.Checks.csproj
-dotnet run --project tests/table/House.Table.Checks.csproj
-```
+Потрібні Godot 4.7.2 .NET і .NET SDK із підтримкою .NET 8. Відкрий `project.godot` у редакторі й натисни F5. З термінала в корені репозиторію можна запустити так.
 
-### Збірка й запуск у Godot 4.7.2 .NET
 ```bash
 dotnet build House.Game.csproj
+godot --headless --path . --import
 godot --path .
 ```
 
-### Автоматизована smoke-перевірка у Godot
-```bash
-godot --headless --path . -- --smoke-test
-```
+Для експорту встанови шаблони Godot і створи папку `build/windows`. Потім запусти команду з кореня репозиторію.
 
-### Експорт Windows-збірки
 ```bash
 godot --headless --path . --export-release "Windows Desktop" build/windows/TheHouseAlwaysWins.exe
 ```
 
-Звіт перевірки релізу: [docs/testing/reports/2026-11-26-release-verification.md](docs/testing/reports/2026-11-26-release-verification.md).
+## Де шукати сцени
+
+- [FirstTable.tscn](src/table/FirstTable.tscn) містить розкладку столу, місця гостей і показники.
+- [MainMenuScreen.tscn](src/screens/MainMenuScreen.tscn), [SettingsScreen.tscn](src/screens/SettingsScreen.tscn) і [MinigameCatalogScreen.tscn](src/screens/MinigameCatalogScreen.tscn) містять основні екрани меню. Список вправ завантажується з [minigames.json](src/screens/config/minigames.json).
+- [MicroChallengeOverlay.tscn](src/table/MicroChallengeOverlay.tscn) задає спільну панель для шести вправ. Конкретна вправа додає на неї свої елементи під час гри.
+
+Є коротке [відео з редактора](docs/technical-demo.mp4) на 1 хв 12 с. У ньому видно стіл, карту дилера, шкали ризику й паузу.
+
+## Перевірка
+
+Щоб перевірити правила й підрахунки, вистачить .NET SDK.
+
+```bash
+dotnet test House.Game.sln
+```
+
+Якщо встановлено Python 3, одна команда запустить тести xUnit, збере гру та перевірить її в Godot. Якщо `godot` немає в PATH, підстав шлях до виконуваного файла.
+
+```bash
+python tests/run.py --godot godot
+```
+
+Після звичайної збірки перевірку Godot можна запустити окремо через `godot --headless --path . -- --smoke-test`. Щоб зібрати гру без цих команд, додай `-p:IncludeGameChecks=false` до `dotnet build`. Релізний експорт їх пропускає.
+
+Для оновлення ілюстрацій посібника є `godot --path . --resolution 960x600 -- --capture-screens`. Якщо перевіряєш Windows-збірку руками, почни з [короткого списку](docs/testing/manual-scenarios.md).

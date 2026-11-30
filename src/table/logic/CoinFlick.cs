@@ -22,14 +22,17 @@ public sealed record CoinFlickConfig(string Title, double Width, double Height, 
     double Restitution, double FixedStep, double StopSpeed, double MaximumRollingSeconds, int CollisionPasses, int TargetScore,
     int MaximumShots, double MinimumPower, double OpponentThinkSeconds, double OpponentOvershoot, decimal VisitorPrize,
     int HitScore, int BankScore, int MaximumRunHits, int FoulPenalty,
-    FlickOpponent[] Profiles, FlickLayout[] Layouts)
+    FlickOpponent[] Profiles, FlickLayout[] Layouts, int TrickTargetScore = 2, int TrickMaximumShots = 16)
 {
+    public CoinFlickConfig ForTrick() => this with { TargetScore = TrickTargetScore, MaximumShots = TrickMaximumShots };
+
     public void Validate()
     {
         double[] positive = { Width, Height, Radius, MaximumSpeed, Friction, Restitution, FixedStep, StopSpeed, MaximumRollingSeconds, MinimumPower, OpponentThinkSeconds, OpponentOvershoot };
         if (string.IsNullOrWhiteSpace(Title) || positive.Any(n => !double.IsFinite(n) || n <= 0) || Restitution > 1 || MinimumPower >= 1
             || MaximumSpeed * FixedStep > Radius / 2 || MaximumSpeed * MinimumPower <= StopSpeed || Width < Radius * 10 || Height < Radius * 10
             || MaximumRollingSeconds <= MaximumSpeed / Friction || CollisionPasses is < 1 or > 8 || TargetScore < 1 || MaximumShots < TargetScore
+            || TrickTargetScore < 2 || TrickTargetScore > TargetScore || TrickMaximumShots < TrickTargetScore
             || HitScore < 1 || BankScore <= HitScore || MaximumRunHits < 1 || FoulPenalty < 1
             || VisitorPrize <= 0 || VisitorPrize != decimal.Round(VisitorPrize, 2) || Layouts is null || Layouts.Length == 0 || Profiles is null || Profiles.Length == 0
             || Profiles.Any(p => p is null || string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Title) || p.ErrorChance is < 0 or > 100
@@ -57,14 +60,8 @@ public sealed record FlickCoin(int Id, FlickPoint Position, FlickPoint Velocity,
 {
     [JsonIgnore] public bool Available => !Collected && !Fallen;
 }
-public sealed record FlickShot(int Source, double Angle, double Power, bool BankCall = false);
-public sealed record FlickContact(int First, int Second);
-public sealed record FlickResult(int Shot, int Actor, int Source, IReadOnlyList<FlickContact> Contacts, IReadOnlyList<int> Fallen,
-    int? Collected, int CupContacts, int SourceCupContacts, bool BankCall, bool BankBeforeHit, int Awarded, int RunHits,
-    int PlayerScore, int OpponentScore, bool Continue, string Reason);
-public sealed record FlickSnapshot(FlickState State, int Actor, int Selected, bool Chain, int PlayerScore, int OpponentScore,
-    int Shots, int RunHits, double MotionElapsed, double ThinkElapsed, IReadOnlyList<FlickCoin> Coins, FlickShot? OpponentPlan, FlickResult? Last, string Reason);
-public sealed record FlickForecast(bool Accepted, FlickResult? Result, IReadOnlyList<FlickCoin> Coins, FlickState State);
+public sealed record FlickShot(int Source, double Angle, double Power);
+public sealed record FlickResult(int Shot, int Awarded, bool BankBeforeHit, bool CoinFell);
 
 public sealed class CoinFlick
 {
@@ -73,11 +70,14 @@ public sealed class CoinFlick
     private readonly FlickCoin[] _coins;
     private readonly FlickCup[] _cups;
     private readonly HashSet<(int First, int Second)> _contacts = new();
-    private readonly HashSet<int> _cupContacts = new();
-    private readonly HashSet<int> _sourceCups = new();
-    private double _accumulator, _motionElapsed, _thinkElapsed;
+    private double _accumulator;
+    private double _motionElapsed;
+    private double _thinkElapsed;
     private int _source;
-    private bool _paused, _bankCall, _bankBeforeHit;
+    private bool _coinFell;
+    private bool _bankBeforeHit;
+    private FlickShot? _opponentShot;
+
     public FlickState State { get; private set; }
     public int Actor { get; private set; }
     public int Selected { get; private set; }
@@ -87,188 +87,411 @@ public sealed class CoinFlick
     public int Shots { get; private set; }
     public int RunHits { get; private set; }
     public string LayoutId { get; }
-    public string LayoutTitle => _rules.Layouts.Single(l => l.Id == LayoutId).Title;
     public FlickOpponent Opponent { get; }
-    public FlickShot? OpponentPlan { get; private set; }
     public FlickResult? Last { get; private set; }
     public string Reason { get; private set; } = "Виберіть початок серії. Одне чисте влучання продовжує хід.";
     public IReadOnlyList<FlickCoin> Coins => Array.AsReadOnly((FlickCoin[])_coins.Clone());
     public IReadOnlyList<FlickCup> Cups => Array.AsReadOnly(_cups);
-    public bool Paused { get => _paused; set => _paused = value; }
+    public bool Paused { get; set; }
     public bool CanSelect => !Paused && State == FlickState.Aiming && Actor == 0 && !Chain;
+
     public CoinFlick(CoinFlickConfig config, IRandom random)
     {
-        ArgumentNullException.ThrowIfNull(config); ArgumentNullException.ThrowIfNull(random); config.Validate();
-        _rules = config with { Layouts = config.Layouts.Select(l => l with { Coins = (FlickPoint[])l.Coins.Clone(), Cups = (FlickCup[])l.Cups.Clone() }).ToArray(), Profiles = (FlickOpponent[])config.Profiles.Clone() };
-        _random = random; var layout = _rules.Layouts[random.NextInt(_rules.Layouts.Length)]; LayoutId = layout.Id; Opponent = _rules.Profiles[random.NextInt(_rules.Profiles.Length)];
-        _cups = (FlickCup[])layout.Cups.Clone(); _coins = layout.Coins.Select((p, i) => new FlickCoin(i, p, default, false, false)).ToArray();
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(random);
+        config.Validate();
+
+        _rules = config;
+        _random = random;
+        FlickLayout layout = config.Layouts[random.NextInt(config.Layouts.Length)];
+        LayoutId = layout.Id;
+        Opponent = config.Profiles[random.NextInt(config.Profiles.Length)];
+        _cups = (FlickCup[])layout.Cups.Clone();
+        _coins = layout.Coins.Select((position, id) => new FlickCoin(id, position, default, false, false)).ToArray();
     }
-    private CoinFlick(CoinFlick source)
-    {
-        _rules = source._rules; _random = new SeededRandom(0); _coins = (FlickCoin[])source._coins.Clone(); _cups = source._cups;
-        LayoutId = source.LayoutId; Opponent = source.Opponent; State = FlickState.Aiming; Actor = source.Actor; Selected = source.Selected; Chain = source.Chain;
-        PlayerScore = source.PlayerScore; OpponentScore = source.OpponentScore; Shots = source.Shots; RunHits = source.RunHits;
-        _fallenBefore.UnionWith(source._fallenBefore);
-    }
+
     public bool Start()
-    { if (Paused || State != FlickState.Preparing) return false; State = FlickState.Aiming; Selected = _coins[0].Id; return true; }
+    {
+        if (Paused || State != FlickState.Preparing)
+            return false;
+
+        Selected = _coins[0].Id;
+        State = FlickState.Aiming;
+        return true;
+    }
+
     public bool Select(int id)
-    { if (!CanSelect || id < 0 || id >= _coins.Length || !_coins[id].Available) return false; Selected = id; return true; }
+    {
+        if (!CanSelect || id < 0 || id >= _coins.Length || !_coins[id].Available)
+            return false;
+
+        Selected = id;
+        return true;
+    }
+
     public bool Shoot(FlickShot shot)
-    { ValidateShot(shot); return !Paused && Actor == 0 && State == FlickState.Aiming && BeginShot(shot); }
-    private static void ValidateShot(FlickShot shot)
     {
         ArgumentNullException.ThrowIfNull(shot);
-        if (!double.IsFinite(shot.Angle) || !double.IsFinite(shot.Power) || shot.Power is < 0 or > 1) throw new ArgumentException("Invalid flick direction or power.");
+        if (!double.IsFinite(shot.Angle) || !double.IsFinite(shot.Power) || shot.Power is < 0 or > 1)
+            throw new ArgumentException("Invalid flick direction or power.", nameof(shot));
+
+        return !Paused && Actor == 0 && State == FlickState.Aiming && BeginShot(shot);
     }
+
     private bool BeginShot(FlickShot shot)
     {
-        if (shot.Source < 0 || shot.Source >= _coins.Length || !_coins[shot.Source].Available || shot.Power < _rules.MinimumPower || Chain && shot.Source != Selected) return false;
-        Selected = _source = shot.Source; _coins[_source] = _coins[_source] with { Velocity = new FlickPoint(Math.Cos(shot.Angle), Math.Sin(shot.Angle)) * (_rules.MaximumSpeed * shot.Power) };
-        State = FlickState.Rolling; OpponentPlan = null; _motionElapsed = 0; _contacts.Clear(); _cupContacts.Clear(); _sourceCups.Clear();
-        _bankCall = shot.BankCall; _bankBeforeHit = false; Shots++;
-        Reason = "Фішки рухаються. Дочекайтесь повної зупинки."; return true;
+        if (shot.Source < 0 || shot.Source >= _coins.Length || !_coins[shot.Source].Available
+            || shot.Power < _rules.MinimumPower || (Chain && shot.Source != Selected))
+            return false;
+
+        Selected = _source = shot.Source;
+        var direction = new FlickPoint(Math.Cos(shot.Angle), Math.Sin(shot.Angle));
+        _coins[_source] = _coins[_source] with { Velocity = direction * (_rules.MaximumSpeed * shot.Power) };
+
+        _opponentShot = null;
+        _motionElapsed = 0;
+        _contacts.Clear();
+        _coinFell = false;
+        _bankBeforeHit = false;
+        Shots++;
+        State = FlickState.Rolling;
+        Reason = "Фішки рухаються. Дочекайтесь повної зупинки.";
+        return true;
     }
-    public double FreeTravel(double power)
-    { if (!double.IsFinite(power) || power is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(power)); return Math.Pow(_rules.MaximumSpeed * power, 2) / (2 * _rules.Friction); }
-    public FlickForecast Forecast(FlickShot shot)
+
+    private static double SegmentDistance(FlickPoint point, FlickPoint start, FlickPoint end)
     {
-        ValidateShot(shot);
-        if (Paused || State is not (FlickState.Aiming or FlickState.OpponentThinking)) return new(false, null, Coins, State);
-        var copy = new CoinFlick(this); if (!copy.BeginShot(shot)) return new(false, null, Coins, State);
-        while (copy.State == FlickState.Rolling) copy.Tick(_rules.FixedStep);
-        return new(true, copy.Last, copy.Coins, copy.State);
+        FlickPoint offset = end - start;
+        double lengthSquared = FlickPoint.Dot(offset, offset);
+        double along = lengthSquared <= 1e-12
+            ? 0
+            : Math.Clamp(FlickPoint.Dot(point - start, offset) / lengthSquared, 0, 1);
+        return point.Distance(start + offset * along);
     }
-    private static double SegmentDistance(FlickPoint p, FlickPoint a, FlickPoint b)
+
+    private FlickShot ChooseOpponentShot()
     {
-        var d = b - a; double square = FlickPoint.Dot(d, d); double t = square <= 1e-12 ? 0 : Math.Clamp(FlickPoint.Dot(p - a, d) / square, 0, 1);
-        return p.Distance(a + d * t);
-    }
-    private FlickShot PlanOpponent()
-    {
-        var choices = new List<(int Source, double Angle, double Power, double Cost)>(); var available = _coins.Where(c => c.Available).ToArray();
-        foreach (var source in available.Where(c => !Chain || c.Id == Selected)) foreach (var target in available.Where(c => c.Id != source.Id))
+        var candidates = new List<(FlickShot Shot, double Cost)>();
+        FlickCoin[] available = _coins.Where(coin => coin.Available).ToArray();
+        foreach (FlickCoin source in available)
+        {
+            if (Chain && source.Id != Selected)
+                continue;
+
+            foreach (FlickCoin target in available)
             {
-                var d = target.Position - source.Position; double distance = d.Length;
+                if (target.Id == source.Id)
+                    continue;
+
+                FlickPoint direction = target.Position - source.Position;
+                double distance = direction.Length;
                 double travel = Math.Max(0, distance - 2 * _rules.Radius) + _rules.OpponentOvershoot;
-                double power = Math.Clamp(Math.Sqrt(2 * _rules.Friction * travel) / _rules.MaximumSpeed, _rules.MinimumPower, 1);
-                double blocked = _cups.Count(c => SegmentDistance(c.Center, source.Position, target.Position) < c.Radius + _rules.Radius) * _rules.Width;
-                blocked += available.Count(c => c.Id != source.Id && c.Id != target.Id && SegmentDistance(c.Position, source.Position, target.Position) < 2 * _rules.Radius) * _rules.Width;
-                choices.Add((source.Id, Math.Atan2(d.Y, d.X), power, distance + blocked));
+                double power = Math.Clamp(Math.Sqrt(2 * _rules.Friction * travel) / _rules.MaximumSpeed,
+                    _rules.MinimumPower, 1);
+
+                // Гість віддає перевагу короткому удару, якщо по дорозі немає склянок чи інших фішок.
+                double obstacleCost = _cups.Count(cup =>
+                    SegmentDistance(cup.Center, source.Position, target.Position) < cup.Radius + _rules.Radius) * _rules.Width;
+                obstacleCost += available.Count(coin => coin.Id != source.Id && coin.Id != target.Id
+                    && SegmentDistance(coin.Position, source.Position, target.Position) < 2 * _rules.Radius) * _rules.Width;
+
+                var shot = new FlickShot(source.Id, Math.Atan2(direction.Y, direction.X), power);
+                candidates.Add((shot, distance + obstacleCost));
             }
-        var sorted = choices.OrderBy(c => c.Cost).ThenBy(c => c.Source).ThenBy(c => c.Angle).Take(3).ToArray();
-        var choice = sorted[_random.NextInt(sorted.Length)]; bool error = _random.NextInt(100) < Opponent.ErrorChance;
-        double angle = (_random.NextInt(2001) - 1000) / 1000.0, powerError = (_random.NextInt(2001) - 1000) / 1000.0;
-        return new(choice.Source, choice.Angle + (error ? angle * Opponent.AngleError : 0), Math.Clamp(choice.Power + (error ? powerError * Opponent.PowerError : 0), _rules.MinimumPower, 1));
+        }
+
+        FlickShot[] shortlist = candidates.OrderBy(candidate => candidate.Cost)
+            .ThenBy(candidate => candidate.Shot.Source)
+            .ThenBy(candidate => candidate.Shot.Angle)
+            .Take(3).Select(candidate => candidate.Shot).ToArray();
+        FlickShot choice = shortlist[_random.NextInt(shortlist.Length)];
+        bool miss = _random.NextInt(100) < Opponent.ErrorChance;
+        double angleError = (_random.NextInt(2001) - 1000) / 1000.0;
+        double powerError = (_random.NextInt(2001) - 1000) / 1000.0;
+        if (!miss)
+            return choice;
+
+        return choice with
+        {
+            Angle = choice.Angle + angleError * Opponent.AngleError,
+            Power = Math.Clamp(choice.Power + powerError * Opponent.PowerError, _rules.MinimumPower, 1)
+        };
     }
+
     private void PrepareTurn()
     {
-        if (!Chain) Selected = _coins.First(c => c.Available).Id;
+        if (!Chain)
+            Selected = _coins.First(coin => coin.Available).Id;
+
+        if (Actor == 0)
+        {
+            State = FlickState.Aiming;
+            return;
+        }
+
         _thinkElapsed = 0;
-        if (Actor == 1) { OpponentPlan = PlanOpponent(); State = FlickState.OpponentThinking; Reason = "Гість обрав удар. Напрямок і сила вже зафіксовані."; }
-        else { OpponentPlan = null; State = FlickState.Aiming; }
+        _opponentShot = ChooseOpponentShot();
+        State = FlickState.OpponentThinking;
+        Reason = "Гість обрав удар. Напрямок і сила вже зафіксовані.";
     }
+
     public void Tick(double delta)
     {
-        if (!double.IsFinite(delta) || delta < 0) throw new ArgumentOutOfRangeException(nameof(delta));
-        if (Paused || State is not (FlickState.Rolling or FlickState.OpponentThinking)) return;
+        if (!double.IsFinite(delta) || delta < 0)
+            throw new ArgumentOutOfRangeException(nameof(delta));
+        if (Paused || State is not (FlickState.Rolling or FlickState.OpponentThinking))
+            return;
+
+        // Малий крок не дає швидкій фішці перескочити через край склянки за один кадр.
         _accumulator += delta;
-        while (_accumulator + 1e-12 >= _rules.FixedStep && State is FlickState.Rolling or FlickState.OpponentThinking)
+        while (_accumulator + 1e-12 >= _rules.FixedStep
+            && State is (FlickState.Rolling or FlickState.OpponentThinking))
         {
             _accumulator -= _rules.FixedStep;
-            if (State == FlickState.OpponentThinking)
-            { _thinkElapsed += _rules.FixedStep; if (_thinkElapsed + 1e-12 >= _rules.OpponentThinkSeconds) BeginShot(OpponentPlan!); }
-            else StepPhysics(_rules.FixedStep);
+            if (_opponentShot is FlickShot shot)
+            {
+                _thinkElapsed += _rules.FixedStep;
+                if (_thinkElapsed + 1e-12 >= _rules.OpponentThinkSeconds)
+                    BeginShot(shot);
+            }
+            else
+            {
+                StepPhysics(_rules.FixedStep);
+            }
         }
-        if (State is not (FlickState.Rolling or FlickState.OpponentThinking)) _accumulator = 0;
+
+        if (State is not (FlickState.Rolling or FlickState.OpponentThinking))
+            _accumulator = 0;
     }
+
     private void StepPhysics(double step)
     {
         _motionElapsed += step;
-        for (int i = 0; i < _coins.Length; i++)
+        for (int index = 0; index < _coins.Length; index++)
         {
-            var c = _coins[i]; if (!c.Available) continue; double speed = c.Velocity.Length;
-            double time = Math.Min(step, speed / _rules.Friction), next = Math.Max(0, speed - _rules.Friction * step);
-            _coins[i] = c with { Position = c.Position + c.Velocity.Unit * (speed * time - _rules.Friction * time * time / 2), Velocity = next <= _rules.StopSpeed ? default : c.Velocity.Unit * next };
-            CheckFallen(i);
+            FlickCoin coin = _coins[index];
+            if (!coin.Available)
+                continue;
+
+            double speed = coin.Velocity.Length;
+            double movingTime = Math.Min(step, speed / _rules.Friction);
+            double nextSpeed = Math.Max(0, speed - _rules.Friction * step);
+            double travel = speed * movingTime - _rules.Friction * movingTime * movingTime / 2;
+            FlickPoint direction = coin.Velocity.Unit;
+            _coins[index] = coin with
+            {
+                Position = coin.Position + direction * travel,
+                Velocity = nextSpeed <= _rules.StopSpeed ? default : direction * nextSpeed
+            };
+            CheckFallen(index);
         }
+
+        // Одне зіткнення може посунути фішку на сусідню, тому перевіряємо їх кілька разів.
         for (int pass = 0; pass < _rules.CollisionPasses; pass++)
         {
-            for (int i = 0; i < _coins.Length; i++)
+            for (int index = 0; index < _coins.Length; index++)
             {
-                if (!_coins[i].Available) continue;
-                for (int j = i + 1; j < _coins.Length; j++) if (_coins[j].Available) CollideCoins(i, j);
-                for (int cup = 0; cup < _cups.Length; cup++) CollideCup(i, cup);
-                CheckFallen(i);
+                if (!_coins[index].Available)
+                    continue;
+
+                for (int other = index + 1; other < _coins.Length; other++)
+                {
+                    if (_coins[other].Available)
+                        CollideCoins(index, other);
+                }
+                for (int cup = 0; cup < _cups.Length; cup++)
+                    CollideCup(index, cup);
+
+                CheckFallen(index);
             }
         }
-        if (_coins.All(c => !c.Available || c.Velocity == default)) Resolve();
+
+        if (_coins.All(coin => !coin.Available || coin.Velocity == default))
+        {
+            ScoreShot();
+        }
         else if (_motionElapsed > _rules.MaximumRollingSeconds)
-        { State = FlickState.Draw; Reason = "Рух не завершився безпечно. Партія без виплати — почніть нову."; }
+        {
+            State = FlickState.Draw;
+            Reason = "Рух не завершився безпечно. Партія без виплати — почніть нову.";
+        }
     }
-    private void CheckFallen(int i)
+
+    private void CheckFallen(int index)
     {
-        var c = _coins[i]; if (!c.Available) return;
-        if (c.Position.X < 0 || c.Position.X > _rules.Width || c.Position.Y < 0 || c.Position.Y > _rules.Height)
-            _coins[i] = c with { Fallen = true, Velocity = default };
+        FlickCoin coin = _coins[index];
+        if (!coin.Available)
+            return;
+
+        FlickPoint position = coin.Position;
+        if (position.X < 0 || position.X > _rules.Width || position.Y < 0 || position.Y > _rules.Height)
+        {
+            _coins[index] = coin with { Fallen = true, Velocity = default };
+            _coinFell = true;
+        }
     }
+
     private void CollideCoins(int first, int second)
     {
-        var a = _coins[first]; var b = _coins[second]; var d = b.Position - a.Position; double distance = d.Length, radius = _rules.Radius * 2;
-        if (distance > radius) return;
-        var n = distance > 1e-12 ? d.Unit : new FlickPoint(1, 0); double closing = FlickPoint.Dot(b.Velocity - a.Velocity, n);
-        if (closing < -1e-9 || distance < radius - 1e-7 && (a.Velocity.Length > 0 || b.Velocity.Length > 0)) _contacts.Add((first, second));
-        double overlap = Math.Max(0, radius - distance) / 2;
-        var av = a.Velocity; var bv = b.Velocity;
-        if (closing < 0) { double impulse = -(1 + _rules.Restitution) * closing / 2; av -= n * impulse; bv += n * impulse; }
-        _coins[first] = a with { Position = a.Position - n * overlap, Velocity = av.Length <= _rules.StopSpeed ? default : av };
-        _coins[second] = b with { Position = b.Position + n * overlap, Velocity = bv.Length <= _rules.StopSpeed ? default : bv };
-        CheckFallen(first); CheckFallen(second);
-    }
-    private void CollideCup(int coin, int cup)
-    {
-        var c = _coins[coin]; var obstacle = _cups[cup]; var d = c.Position - obstacle.Center; double distance = d.Length, radius = _rules.Radius + obstacle.Radius;
-        if (!c.Available || distance > radius) return; var n = distance > 1e-12 ? d.Unit : new FlickPoint(1, 0);
-        double closing = FlickPoint.Dot(c.Velocity, n); var v = closing < 0 ? c.Velocity - n * ((1 + _rules.Restitution) * closing) : c.Velocity;
-        if (closing < -1e-9)
-        { _cupContacts.Add(cup); if (coin == _source) { _sourceCups.Add(cup); if (_contacts.Count == 0) _bankBeforeHit = true; } }
-        _coins[coin] = c with { Position = obstacle.Center + n * radius, Velocity = v.Length <= _rules.StopSpeed ? default : v };
-    }
-    private void Resolve()
-    {
-        var fallen = _coins.Where(c => c.Fallen).Select(c => c.Id).ToArray();
-        var newlyFallen = fallen.Where(id => !_fallenBefore.Contains(id)).ToArray();
-        int? collected = null;
-        bool clean = newlyFallen.Length == 0 && _contacts.Count == 1 && _contacts.Any(p => p.First == _source || p.Second == _source);
-        bool success = clean && (!_bankCall || _bankBeforeHit); int awarded = 0;
-        if (success)
+        FlickCoin a = _coins[first];
+        FlickCoin b = _coins[second];
+        FlickPoint offset = b.Position - a.Position;
+        double distance = offset.Length;
+        double diameter = _rules.Radius * 2;
+        if (distance > diameter)
+            return;
+
+        FlickPoint normal = distance > 1e-12 ? offset.Unit : new FlickPoint(1, 0);
+        double closing = FlickPoint.Dot(b.Velocity - a.Velocity, normal);
+        if (closing < -1e-9 || (distance < diameter - 1e-7 && (a.Velocity.Length > 0 || b.Velocity.Length > 0)))
+            _contacts.Add((first, second));
+
+        double overlap = Math.Max(0, diameter - distance) / 2;
+        FlickPoint firstVelocity = a.Velocity;
+        FlickPoint secondVelocity = b.Velocity;
+        if (closing < 0)
         {
-            var contact = _contacts.Single(); collected = contact.First == _source ? contact.Second : contact.First;
-            _coins[collected.Value] = _coins[collected.Value] with { Collected = true };
-            awarded = _bankCall ? _rules.BankScore : _rules.HitScore;
-            if (Actor == 0) PlayerScore += awarded; else OpponentScore += awarded;
-            RunHits++;
-            Reason = _bankCall ? $"Рикошет підтверджено: +{awarded}. Ціль зібрано." : $"Чисте влучання: +{awarded}. Ціль зібрано.";
+            double impulse = -(1 + _rules.Restitution) * closing / 2;
+            firstVelocity -= normal * impulse;
+            secondVelocity += normal * impulse;
         }
-        else if (newlyFallen.Length > 0)
-        { if (Actor == 0) OpponentScore += _rules.FoulPenalty; else PlayerScore += _rules.FoulPenalty; Reason = $"Фішка впала зі столу: +{_rules.FoulPenalty} супернику й передача ходу."; }
-        else Reason = clean && _bankCall ? "Рикошет заявлено, але ударна фішка не торкнулась склянки перед ціллю. Очка немає; передача ходу."
-            : _contacts.Count == 0 ? "Промах. Хід переходить супернику." : "Зайвий контакт між фішками. Очка немає; передача ходу.";
-        _fallenBefore.UnionWith(newlyFallen);
-        bool ended = PlayerScore >= _rules.TargetScore || OpponentScore >= _rules.TargetScore || _coins.Count(c => c.Available) < 2 || Shots >= _rules.MaximumShots;
-        bool keepTurn = success && RunHits < _rules.MaximumRunHits && !ended;
-        if (success && !ended) Reason += keepTurn ? " Продовжіть цією самою фішкою." : " Ліміт серії вичерпано; хід переходить супернику.";
-        Last = new(Shots, Actor, _source, Array.AsReadOnly(_contacts.OrderBy(p => p.First).ThenBy(p => p.Second).Select(p => new FlickContact(p.First, p.Second)).ToArray()),
-            Array.AsReadOnly(newlyFallen), collected, _cupContacts.Count, _sourceCups.Count, _bankCall, _bankBeforeHit, awarded, RunHits,
-            PlayerScore, OpponentScore, keepTurn, Reason);
-        Chain = keepTurn;
-        if (PlayerScore >= _rules.TargetScore) { State = FlickState.Won; Reason = "Ваша серія перемогла. Гість визнає результат."; }
-        else if (OpponentScore >= _rules.TargetScore) { State = FlickState.Lost; Reason = "Гість виграв партію. Можна повернутися або спробувати іншу тактику."; }
-        else if (_coins.Count(c => c.Available) < 2 || Shots >= _rules.MaximumShots)
-        { State = PlayerScore == OpponentScore ? FlickState.Draw : PlayerScore > OpponentScore ? FlickState.Won : FlickState.Lost; Reason = "Партію завершено за рахунком: доступні фішки або поштовхи вичерпано."; }
-        else { if (!keepTurn) { Actor = 1 - Actor; RunHits = 0; } PrepareTurn(); }
+
+        _coins[first] = a with
+        {
+            Position = a.Position - normal * overlap,
+            Velocity = firstVelocity.Length <= _rules.StopSpeed ? default : firstVelocity
+        };
+        _coins[second] = b with
+        {
+            Position = b.Position + normal * overlap,
+            Velocity = secondVelocity.Length <= _rules.StopSpeed ? default : secondVelocity
+        };
+        CheckFallen(first);
+        CheckFallen(second);
     }
-    private readonly HashSet<int> _fallenBefore = new();
-    public void Cancel() { if (State is FlickState.Preparing or FlickState.Aiming or FlickState.OpponentThinking or FlickState.Rolling) { State = FlickState.Cancelled; Reason = "Партію закрито без результату."; } }
-    public FlickSnapshot Snapshot() => new(State, Actor, Selected, Chain, PlayerScore, OpponentScore, Shots, RunHits, _motionElapsed, _thinkElapsed, Coins, OpponentPlan, Last, Reason);
+
+    private void CollideCup(int coinIndex, int cupIndex)
+    {
+        FlickCoin coin = _coins[coinIndex];
+        FlickCup cup = _cups[cupIndex];
+        FlickPoint offset = coin.Position - cup.Center;
+        double distance = offset.Length;
+        double contactDistance = _rules.Radius + cup.Radius;
+        if (!coin.Available || distance > contactDistance)
+            return;
+
+        FlickPoint normal = distance > 1e-12 ? offset.Unit : new FlickPoint(1, 0);
+        double closing = FlickPoint.Dot(coin.Velocity, normal);
+        FlickPoint velocity = closing < 0
+            ? coin.Velocity - normal * ((1 + _rules.Restitution) * closing)
+            : coin.Velocity;
+        if (closing < -1e-9 && coinIndex == _source && _contacts.Count == 0)
+            _bankBeforeHit = true;
+
+        _coins[coinIndex] = coin with
+        {
+            Position = cup.Center + normal * contactDistance,
+            Velocity = velocity.Length <= _rules.StopSpeed ? default : velocity
+        };
+    }
+
+    private void ScoreShot()
+    {
+        int awarded = 0;
+        if (_coinFell)
+        {
+            if (Actor == 0)
+                OpponentScore += _rules.FoulPenalty;
+            else
+                PlayerScore += _rules.FoulPenalty;
+            Reason = $"Фішка впала зі столу: +{_rules.FoulPenalty} супернику й передача ходу.";
+        }
+        else if (_contacts.Count == 1 && _contacts.Any(contact => contact.First == _source || contact.Second == _source))
+        {
+            var contact = _contacts.Single();
+            int target = contact.First == _source ? contact.Second : contact.First;
+            _coins[target] = _coins[target] with { Collected = true };
+
+            awarded = _bankBeforeHit ? _rules.BankScore : _rules.HitScore;
+            if (Actor == 0)
+                PlayerScore += awarded;
+            else
+                OpponentScore += awarded;
+            RunHits++;
+            Reason = _bankBeforeHit
+                ? $"Рикошет від склянки: +{awarded} (бонус +{awarded - _rules.HitScore}). Ціль зібрано."
+                : $"Чисте влучання: +{awarded}. Ціль зібрано.";
+        }
+        else
+        {
+            Reason = _contacts.Count == 0
+                ? "Промах. Хід переходить супернику."
+                : "Зайвий контакт між фішками. Очка немає; передача ходу.";
+        }
+
+        Last = new FlickResult(Shots, awarded, _bankBeforeHit, _coinFell);
+        if (EndMatch())
+        {
+            Chain = false;
+            return;
+        }
+
+        Chain = awarded > 0 && RunHits < _rules.MaximumRunHits;
+        if (awarded > 0)
+        {
+            Reason += Chain
+                ? " Продовжіть цією самою фішкою."
+                : " Ліміт серії вичерпано; хід переходить супернику.";
+        }
+
+        if (!Chain)
+        {
+            Actor = 1 - Actor;
+            RunHits = 0;
+        }
+        PrepareTurn();
+    }
+
+    private bool EndMatch()
+    {
+        if (PlayerScore >= _rules.TargetScore)
+        {
+            State = FlickState.Won;
+            Reason = $"Ви (круп'є) перемогли {PlayerScore}:{OpponentScore} — першим набрали {_rules.TargetScore} оч.";
+        }
+        else if (OpponentScore >= _rules.TargetScore)
+        {
+            State = FlickState.Lost;
+            Reason = $"Гість переміг {OpponentScore}:{PlayerScore} — першим набрав {_rules.TargetScore} оч.";
+        }
+        else if (_coins.Count(coin => coin.Available) < 2 || Shots >= _rules.MaximumShots)
+        {
+            State = PlayerScore.CompareTo(OpponentScore) switch
+            {
+                > 0 => FlickState.Won,
+                < 0 => FlickState.Lost,
+                _ => FlickState.Draw
+            };
+            Reason = State switch
+            {
+                FlickState.Won => $"Фішки або удари вичерпано. Ви (круп'є) перемогли за рахунком {PlayerScore}:{OpponentScore}.",
+                FlickState.Lost => $"Фішки або удари вичерпано. Гість переміг за рахунком {OpponentScore}:{PlayerScore}.",
+                _ => $"Фішки або удари вичерпано. Нічия {PlayerScore}:{OpponentScore} — перемоги немає."
+            };
+        }
+        else
+        {
+            return false;
+        }
+        return true;
+    }
+
+    public void Cancel()
+    {
+        if (State is FlickState.Preparing or FlickState.Aiming or FlickState.OpponentThinking or FlickState.Rolling)
+        {
+            State = FlickState.Cancelled;
+            Reason = "Партію закрито без результату.";
+        }
+    }
 }

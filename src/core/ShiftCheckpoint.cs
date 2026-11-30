@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace House.Core;
 
@@ -15,15 +16,20 @@ public sealed record ShiftProgressionConfig(ShiftSettings[] Shifts)
 }
 
 public sealed record ShiftCheckpoint(
-    int ShiftIndex,
-    int Seed,
-    int CompletedRounds,
-    decimal CasinoProfit,
-    decimal DealerBalance,
-    int DealerLuck,
-    int ClientLuck,
-    int BossAnger,
-    int CrowdSuspicion);
+    [property: JsonRequired] int ShiftIndex,
+    [property: JsonRequired] int Seed,
+    [property: JsonRequired] int CompletedRounds,
+    [property: JsonRequired] decimal CasinoProfit,
+    [property: JsonRequired] decimal DealerBalance,
+    [property: JsonRequired] int DealerLuck,
+    [property: JsonRequired] int ClientLuck,
+    [property: JsonRequired] int BossAnger,
+    [property: JsonRequired] int CrowdSuspicion,
+    bool? StartsNewShift = null,
+    int[]? GuestLuck = null,
+    bool? LuckGameUsed = null,
+    int CleanRoundStreak = 0,
+    int TrickStreak = 0);
 
 public static class ShiftCheckpointStore
 {
@@ -50,6 +56,9 @@ public static class ShiftCheckpointStore
         ArgumentNullException.ThrowIfNull(data);
         if (data.ShiftIndex < 0 || data.CompletedRounds < 0 || data.DealerBalance < 0
             || data.DealerLuck is < 0 or > 100 || data.ClientLuck is < 0 or > 100
+            || data.TrickStreak < 0 || data.TrickStreak > data.CompletedRounds
+            || data.CleanRoundStreak < 0 || data.CleanRoundStreak > data.CompletedRounds
+            || data.GuestLuck?.Any(value => value is < 0 or > 100) == true
             || data.BossAnger < 0 || data.CrowdSuspicion < 0)
             throw new ArgumentOutOfRangeException(nameof(data));
     }

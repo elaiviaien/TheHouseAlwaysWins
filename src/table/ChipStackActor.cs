@@ -4,12 +4,13 @@ namespace House.Table;
 
 public partial class ChipStackActor : Node2D
 {
-    public Color ChipColor { get; set; } = new("b03a2e");
+    [Export] public Color ChipColor { get; set; } = new("b03a2e");
     private readonly List<Node2D> _chips = new();
     private Texture2D? _baseTex;
     private Texture2D? _trimTex;
     private Tween? _drop;
     private int _count;
+    private bool _paused;
 
     public void SetCount(int count)
     {
@@ -42,9 +43,22 @@ public partial class ChipStackActor : Node2D
             top.Position = rest - new Vector2(0, 22);
             _drop = CreateTween().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
             _drop.TweenProperty(top, "position", rest, 0.22);
+            if (_paused)
+                _drop.Pause();
         }
 
         _count = clamped;
+    }
+
+    public void SetPaused(bool paused)
+    {
+        _paused = paused;
+        if (_drop?.IsValid() != true)
+            return;
+        if (paused)
+            _drop.Pause();
+        else
+            _drop.Play();
     }
 
     public override void _ExitTree() => _drop?.Kill();

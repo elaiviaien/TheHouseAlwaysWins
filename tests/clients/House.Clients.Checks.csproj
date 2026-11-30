@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -8,7 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/clients/House.Clients.csproj" />
-    <Compile Include="../core/Check.cs" Link="Check.cs" />
     <None Include="../../src/clients/config/*.json" LinkBase="config" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/core/config/shifts.json" Link="config/core-shifts.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

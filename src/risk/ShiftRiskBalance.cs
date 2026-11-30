@@ -37,7 +37,7 @@ public sealed record ShiftRiskBalance(
     }
 
     /// <summary>Шкали передаються такими, якими вони були наприкінці попередньої зміни.</summary>
-    public RiskService StartShift(RiskSettings baseSettings, int shiftIndex, int boss = 0, int crowd = 0)
+    public RiskService StartShift(RiskSettings baseSettings, int shiftIndex, int boss = 0, int crowd = 0, bool applyStartRelief = true)
     {
         var service = new RiskService(SettingsFor(baseSettings, shiftIndex), boss, crowd);
         service.RequireEvents(
@@ -47,7 +47,7 @@ public sealed record ShiftRiskBalance(
             Outcome.MissedTargetEventKey,
             Recovery.CleanRoundEventKey,
             Recovery.CleanShiftEventKey);
-        if (shiftIndex > 0)
+        if (applyStartRelief && shiftIndex > 0)
             service.Apply(NewShiftEventKey, $"shift-{shiftIndex}-start");
         return service;
     }

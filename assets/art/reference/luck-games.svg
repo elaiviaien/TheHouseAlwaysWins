@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="576" height="320" viewBox="0 0 576 320">
-  <g stroke="#c49851" stroke-width="4" stroke-linejoin="round">
+  <g id="SlotMachine" stroke="#c49851" stroke-width="4" stroke-linejoin="round">
     <path fill="#20171e" d="M54 299V83Q54 31 109 24H272Q324 24 333 78V299Z"/>
     <path fill="#4d252b" d="M70 291V87Q70 48 111 41H271Q309 41 316 83V291Z"/>
     <path fill="#231d25" d="M95 95Q95 65 126 65H258Q290 65 290 95Z"/>
@@ -16,12 +16,12 @@
     <circle cx="364" cy="109" r="15" fill="#a54b46"/>
     <rect x="40" y="290" width="307" height="15" rx="4" fill="#793e36"/>
   </g>
-  <g transform="translate(416 0)" stroke="#8d5f31">
+  <g id="Heads" transform="translate(416 0)" stroke="#8d5f31">
     <circle cx="72" cy="72" r="66" fill="#c08a48" stroke-width="4"/>
     <circle cx="72" cy="72" r="57" fill="#efd18c" stroke-width="2"/>
     <path fill="#9c6437" stroke-width="2" d="M72 35c-8 15-6 23-6 34-9-2-16-8-17-21l-12 4c0 26 14 38 29 40v13h12V92c15-2 29-14 29-40l-12-4c-1 13-8 19-17 21 0-11 2-19-6-34z"/>
   </g>
-  <g transform="translate(416 160)" stroke="#8d5f31">
+  <g id="Tails" transform="translate(416 160)" stroke="#8d5f31">
     <circle cx="72" cy="72" r="66" fill="#c08a48" stroke-width="4"/>
     <circle cx="72" cy="72" r="57" fill="#efd18c" stroke-width="2"/>
     <path fill="#9c6437" stroke-width="2" d="m72 33 14 25 29 5-20 21 4 28-27-13-27 13 4-28-20-21 29-5z"/>

@@ -1,0 +1,114 @@
+[gd_scene format=3 uid="uid://blcvh8lvcv6vq"]
+
+[ext_resource type="Texture2D" uid="uid://phjeem663x5m" path="res://assets/art/reference/table-noir-v1.png" id="backdrop"]
+[ext_resource type="Script" uid="uid://hwasx7c55lkp" path="res://src/screens/MainMenuScreen.cs" id="root"]
+
+[sub_resource type="StyleBoxEmpty" id="transparent"]
+
+[sub_resource type="StyleBoxFlat" id="card"]
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+bg_color = Color(0.0666667, 0.0823529, 0.0745098, 0.9215686)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.55, 0.44, 0.24, 0.75)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 8
+shadow_offset = Vector2(0, 4)
+
+[node name="MainMenu" type="PanelContainer" unique_id=422675094]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("transparent")
+script = ExtResource("root")
+
+[node name="Backdrop" type="TextureRect" parent="." unique_id=1993228800]
+modulate = Color(0.55, 0.55, 0.58, 1)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("backdrop")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Center" type="CenterContainer" parent="." unique_id=178756804]
+layout_mode = 2
+
+[node name="MenuCard" type="PanelContainer" parent="Center" unique_id=1576855063]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("card")
+
+[node name="Actions" type="VBoxContainer" parent="Center/MenuCard" unique_id=1294408857]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Center/MenuCard/Actions" unique_id=1161587428]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.76, 0.42, 1)
+theme_override_font_sizes/font_size = 32
+text = "The House Always Wins"
+autowrap_mode = 3
+
+[node name="Description" type="Label" parent="Center/MenuCard/Actions" unique_id=1886915817]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.78, 0.75, 1)
+theme_override_font_sizes/font_size = 15
+text = "Нуарна зміна круп'є: блекджек, рулетка, кості, трюки й удача."
+autowrap_mode = 3
+
+[node name="Continue" type="Button" parent="Center/MenuCard/Actions" unique_id=1606192669]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+text = "Продовжити зміну"
+
+[node name="Start" type="Button" parent="Center/MenuCard/Actions" unique_id=1363263291]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+text = "Нова зміна"
+
+[node name="Training" type="Button" parent="Center/MenuCard/Actions" unique_id=1666010373]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+tooltip_text = "Окрема зміна з підказками за столом."
+text = "Навчання"
+
+[node name="Minigames" type="Button" parent="Center/MenuCard/Actions" unique_id=1999258616]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Мініігри"
+
+[node name="Settings" type="Button" parent="Center/MenuCard/Actions" unique_id=344322854]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Налаштування"
+
+[node name="Quit" type="Button" parent="Center/MenuCard/Actions" unique_id=1761402432]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Вихід"
+
+[node name="ConfirmOverwrite" type="ConfirmationDialog" parent="." unique_id=1925747666]
+unique_name_in_owner = true
+title = "Почати нову гру?"
+ok_button_text = "Почати заново"
+dialog_text = "Знайдено збережену контрольну точку. Початок нової гри замінить поточний прогрес."
+cancel_button_text = "Скасувати"

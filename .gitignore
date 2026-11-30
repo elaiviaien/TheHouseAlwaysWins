@@ -24,3 +24,21 @@ build/
 *.uid
 *.import
 
+# Keep the resource IDs referenced by saved scenes stable across checkouts.
+!/assets/art/reference/clients-noir-v1.png.import
+!/assets/art/reference/table-noir-v1.png.import
+!/src/screens/AudioController.cs.uid
+!/src/screens/GameRoot.cs.uid
+!/src/screens/MainMenuScreen.cs.uid
+!/src/screens/MinigameCatalogScreen.cs.uid
+!/src/screens/SettingsScreen.cs.uid
+!/src/table/ChipStackActor.cs.uid
+!/src/table/DealerHandActor.cs.uid
+!/src/table/DiceTableActor.cs.uid
+!/src/table/FirstTable.cs.uid
+!/src/table/GuestPortraitActor.cs.uid
+!/src/table/MicroChallengeOverlay.cs.uid
+!/src/table/RiskGauge.cs.uid
+!/src/table/RouletteWheelView.cs.uid
+!/src/table/ShiftOverview.cs.uid
+!/src/table/TableHud.cs.uid

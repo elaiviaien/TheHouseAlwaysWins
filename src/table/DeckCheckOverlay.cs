@@ -21,12 +21,26 @@ public partial class DeckCheckOverlay : PanelContainer
     private Button _pauseButton = null!;
     private Button _retryButton = null!;
     private bool _paused;
+    private Button _readyButton = null!;
+    private Button _returnButton = null!;
+    private readonly TrickExercise? _trick;
+    private string? _failureFeedback;
 
     public event Action? Closed;
     public event Action<string>? SfxRequested;
-
-    public DeckCheckOverlay(bool extended, int seed = 31)
+    public bool? Result => _check?.State switch
     {
+        DeckSpreadState.Correct => true,
+        DeckSpreadState.Wrong => false,
+        _ => null
+    };
+
+    private readonly string _backText;
+
+    public DeckCheckOverlay(bool extended, int seed = 31, string backText = "До каталогу", TrickExercise? trick = null)
+    {
+        _backText = backText;
+        _trick = trick;
         _extended = extended;
         _seed = seed;
     }
@@ -49,7 +63,8 @@ public partial class DeckCheckOverlay : PanelContainer
         root.AddThemeConstantOverride("separation", 16);
         card.AddChild(root);
 
-        root.AddChild(NoirTheme.Heading("Перевірка колоди", 28));
+        string title = _trick is null ? "Перевірка колоди" : $"Перевірка колоди · {_trick.Title}";
+        root.AddChild(NoirTheme.Heading(title, 28));
         _status = NoirTheme.Body("", 17, NoirTheme.Cream);
         root.AddChild(_status);
 
@@ -61,24 +76,44 @@ public partial class DeckCheckOverlay : PanelContainer
         _fanStage.Resized += LayoutFan;
         root.AddChild(_fanStage);
 
-        _optionsBox = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        _optionsBox = new HBoxContainer { Name = "DeckAnswers", Alignment = BoxContainer.AlignmentMode.Center };
         _optionsBox.AddThemeConstantOverride("separation", 14);
         root.AddChild(_optionsBox);
 
         var nav = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         nav.AddThemeConstantOverride("separation", 12);
         _retryButton = NoirTheme.StylePrimary(new Button { Text = "Ще раз", CustomMinimumSize = new Vector2(150, 44) }, 16);
-        _retryButton.Pressed += () => { _seed += 7; StartNew(); };
+        _retryButton.Pressed += () => { _seed += 7; ShowInstructions(); };
+        _readyButton = NoirTheme.StylePrimary(new Button { Text = "Готовий", CustomMinimumSize = new Vector2(150, 44) }, 16);
+        _readyButton.Pressed += StartNew;
+        nav.AddChild(_readyButton);
         _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(140, 44) });
         _pauseButton.Pressed += TogglePause;
-        var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(150, 44) });
-        back.Pressed += () => Closed?.Invoke();
+        _returnButton = NoirTheme.StyleSecondary(new Button
+        {
+            Text = _trick?.ExitText(null) ?? _backText, CustomMinimumSize = new Vector2(150, 44)
+        });
+        _returnButton.Pressed += () => Closed?.Invoke();
         nav.AddChild(_retryButton);
         nav.AddChild(_pauseButton);
-        nav.AddChild(back);
+        nav.AddChild(_returnButton);
         root.AddChild(nav);
 
-        StartNew();
+        ShowInstructions();
+    }
+
+    private void ShowInstructions()
+    {
+        _check = null!;
+        _failureFeedback = null;
+        _readyButton.Show();
+        _timerBar.Hide();
+        _fanStage.Hide();
+        _optionsBox.Hide();
+        _pauseButton.Hide();
+        _retryButton.Hide();
+        _status.Text = "Запам’ятайте карти однієї масті. Коли віяло закриється, оберіть карту, якої бракувало.";
+        _readyButton.GrabFocus();
     }
 
     public override void _Process(double delta)
@@ -93,7 +128,7 @@ public partial class DeckCheckOverlay : PanelContainer
 
     public override void _UnhandledKeyInput(InputEvent input)
     {
-        if (input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        if (_check is not null && (_trick is null || Result is null) && input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
             TogglePause();
             GetViewport().SetInputAsHandled();
@@ -113,6 +148,12 @@ public partial class DeckCheckOverlay : PanelContainer
             Godot.FileAccess.GetFileAsString("res://src/table/config/deck-check.json"), JsonOpts)!;
         _check = new DeckSpreadCheck(_config, new SeededRandom(_seed), _extended);
         _paused = false;
+        _readyButton.Hide();
+        _timerBar.Show();
+        _fanStage.Show();
+        _optionsBox.Show();
+        _pauseButton.Show();
+        _retryButton.Visible = _trick is null;
         SfxRequested?.Invoke("deck");
         RebuildFanCards();
         BuildAnswers();
@@ -172,7 +213,7 @@ public partial class DeckCheckOverlay : PanelContainer
                 _check.Choose(choice);
                 SfxRequested?.Invoke(_check.State == DeckSpreadState.Correct ? "success" : "warning");
                 Render();
-                _retryButton.GrabFocus();
+                (_trick is null ? _retryButton : _returnButton).GrabFocus();
             };
             _optionsBox.AddChild(button);
         }
@@ -198,6 +239,17 @@ public partial class DeckCheckOverlay : PanelContainer
                 DeckSpreadState.Wrong => $"Помилка! Насправді бракувало карти {RankText(_check.Missing)}{suit}.",
                 _ => "Вправу скасовано."
             };
+
+        if (_trick is not null && Result is bool passed)
+        {
+            _pauseButton.Hide();
+            _returnButton.Text = _trick.ExitText(passed);
+            if (!passed)
+            {
+                _failureFeedback ??= _trick.RecordFailure(false);
+                _status.Text += $" {_failureFeedback}";
+            }
+        }
 
         for (int i = 0; i < _fanStage.GetChildCount(); i++)
         {

@@ -4,19 +4,23 @@ using House.Screens;
 
 namespace House.Table;
 
+public sealed record GuestLuckChoice(int Seat, string Name, int Luck);
+
 public partial class LuckGameOverlay : PanelContainer
 {
     private const float ReelHeight = 68;
     private static readonly string[] Symbols = { "♠", "♥", "♦", "♣", "★" };
 
-    private readonly string _guest;
+    private readonly IReadOnlyList<GuestLuckChoice> _guests = Array.Empty<GuestLuckChoice>();
     private readonly int _luckBefore;
     private readonly int _symbolCount;
     private readonly Func<SlotSpinOutcome>? _spin;
-    private readonly Func<bool, CoinFlipOutcome>? _flip;
+    private readonly Func<int, bool, CoinFlipOutcome>? _flip;
     private readonly List<Button> _playButtons = new();
+    private readonly List<Button> _guestButtons = new();
     private readonly Label[] _reels = new Label[3];
     private readonly Label[] _nextSymbols = new Label[3];
+    private GuestLuckChoice? _selectedGuest;
     private AtlasTexture _coinTexture = null!;
     private TextureRect _coin = null!;
     private Label _status = null!;
@@ -29,16 +33,18 @@ public partial class LuckGameOverlay : PanelContainer
 
     public LuckGameOverlay(int luckBefore, int symbolCount, Func<SlotSpinOutcome> spin)
     {
-        _guest = "";
         _luckBefore = luckBefore;
         _symbolCount = symbolCount;
         _spin = spin;
     }
 
-    public LuckGameOverlay(string guest, int luckBefore, Func<bool, CoinFlipOutcome> flip)
+    public LuckGameOverlay(IReadOnlyList<GuestLuckChoice> guests, Func<int, bool, CoinFlipOutcome> flip)
     {
-        _guest = guest;
-        _luckBefore = luckBefore;
+        if (guests is null || guests.Count == 0)
+            throw new ArgumentException("At least one seated guest is required.", nameof(guests));
+        _guests = guests;
+        _selectedGuest = guests[0];
+        _luckBefore = _selectedGuest.Luck;
         _flip = flip;
     }
 
@@ -49,7 +55,7 @@ public partial class LuckGameOverlay : PanelContainer
         AddChild(new ColorRect { Color = new Color(0.03f, 0.02f, 0.03f, 0.82f), MouseFilter = MouseFilterEnum.Ignore });
         var center = new CenterContainer();
         AddChild(center);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(600, 0) };
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(640, 0) };
         panel.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("111513fc"), 24, NoirTheme.Gold));
         center.AddChild(panel);
         var content = new VBoxContainer();
@@ -58,8 +64,12 @@ public partial class LuckGameOverlay : PanelContainer
         content.AddChild(NoirTheme.Heading(_spin is not null ? "Казино-автомат" : "Підкидання монетки", 29));
         _status = NoirTheme.Body(_spin is not null
             ? "Збіг на барабанах підвищує удачу круп'є."
-            : $"Вгадайте сторону, щоб знизити удачу гостя. Гість: {_guest}.", 17);
+            : CoinStatusText(_selectedGuest!), 17);
         content.AddChild(_status);
+
+        if (_flip is not null)
+            content.AddChild(BuildGuestSelector());
+
         var artCenter = new CenterContainer();
         content.AddChild(artCenter);
         var art = new Control { CustomMinimumSize = new Vector2(400, _spin is not null ? 320 : 246) };
@@ -89,6 +99,40 @@ public partial class LuckGameOverlay : PanelContainer
         actions.AddChild(_close);
         _playButtons[0].GrabFocus();
     }
+
+    private HBoxContainer BuildGuestSelector()
+    {
+        var row = new HBoxContainer { Name = "GuestChoices", Alignment = BoxContainer.AlignmentMode.Center };
+        row.AddThemeConstantOverride("separation", 10);
+        var group = new ButtonGroup();
+        foreach (GuestLuckChoice guest in _guests)
+        {
+            GuestLuckChoice option = guest;
+            var button = NoirTheme.StyleSecondary(new Button
+            {
+                Text = $"{option.Name} ({option.Luck}/100)",
+                ToggleMode = true,
+                ButtonGroup = group,
+                ButtonPressed = option.Seat == _selectedGuest!.Seat,
+                CustomMinimumSize = new Vector2(168, 40)
+            }, 15);
+            button.Pressed += () => SelectGuest(option);
+            row.AddChild(button);
+            _guestButtons.Add(button);
+        }
+        return row;
+    }
+
+    private void SelectGuest(GuestLuckChoice guest)
+    {
+        if (_motion is not null)
+            return;
+        _selectedGuest = guest;
+        _status.Text = CoinStatusText(guest);
+    }
+
+    private static string CoinStatusText(GuestLuckChoice guest) =>
+        $"Оберіть гостя і сторону монетки. Вгадана сторона знижує його удачу. Ціль: {guest.Name} ({guest.Luck}/100).";
 
     private void BuildMachine(Control art, Texture2D texture)
     {
@@ -146,6 +190,8 @@ public partial class LuckGameOverlay : PanelContainer
     {
         foreach (Button button in _playButtons)
             button.Disabled = true;
+        foreach (Button button in _guestButtons)
+            button.Disabled = true;
         _close.Disabled = true;
         _status.Text = status;
         _motion = CreateTween();
@@ -169,7 +215,7 @@ public partial class LuckGameOverlay : PanelContainer
                 ShowReel(reel, index % _symbolCount, phase - index);
             }), 0f, (float)steps, 0.75 + 0.25 * i).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         }
-        _motion.Chain().TweenCallback(Callable.From(() => Finish(spin.Luck.LastReason, "Удача круп'є", spin.Luck.DealerLuck)));
+        _motion.Chain().TweenCallback(Callable.From(() => Finish(spin.Luck.LastReason, "Удача круп'є", _luckBefore, spin.Luck.DealerLuck)));
     }
 
     private void ShowReel(int reel, int symbol, float fraction)
@@ -185,10 +231,12 @@ public partial class LuckGameOverlay : PanelContainer
 
     private void Flip(bool heads)
     {
-        if (_motion is not null)
+        if (_motion is not null || _selectedGuest is not { } target)
             return;
-        Begin(heads ? "Вибрано герб. Монетка в повітрі…" : "Вибрано решку. Монетка в повітрі…");
-        CoinFlipOutcome flip = _flip!(heads);
+        Begin(heads
+            ? $"Вибрано герб для {target.Name}. Монетка в повітрі…"
+            : $"Вибрано решку для {target.Name}. Монетка в повітрі…");
+        CoinFlipOutcome flip = _flip!(target.Seat, heads);
         float end = flip.Heads ? Mathf.Tau * 3 : Mathf.Tau * 3 + Mathf.Pi;
         _motion!.TweenMethod(Callable.From<float>(progress =>
         {
@@ -198,8 +246,10 @@ public partial class LuckGameOverlay : PanelContainer
             _coin.Position = new Vector2(128, 99 - Mathf.Sin(progress * Mathf.Pi) * 93);
         }), 0f, 1f, 1.05);
         _motion.TweenCallback(Callable.From(() => Finish(
-            $"Випала {(flip.Heads ? "сторона з гербом" : "решка із зіркою")}. {(flip.Won ? "Вгадано." : "Промах.")}", $"Удача гостя · {_guest}",
-            flip.Luck.GuestLuck[0])));
+            $"Випала {(flip.Heads ? "сторона з гербом" : "решка із зіркою")}. {(flip.Won ? "Вгадано." : "Промах.")}",
+            $"Удача гостя · {target.Name}",
+            target.Luck,
+            flip.Luck.GuestLuck[target.Seat])));
     }
 
     private void SetCoinSide(bool heads)
@@ -207,10 +257,10 @@ public partial class LuckGameOverlay : PanelContainer
         _coinTexture.Region = new Rect2(416, heads ? 0 : 160, 144, 144);
     }
 
-    private void Finish(string status, string label, int luck)
+    private void Finish(string status, string label, int before, int after)
     {
         _status.Text = status;
-        _result.Text = $"{label}   {_luckBefore} → {luck}";
+        _result.Text = $"{label}   {before} → {after}";
         _close.Text = "До зміни";
         _close.Disabled = false;
         _close.GrabFocus();

@@ -22,6 +22,7 @@ public partial class FirstGameGuideScreen : PanelContainer
     private Button? _zoomSource;
 
     public event Action? Closed;
+    public event Action? DetailedRulesRequested;
 
     public FirstGameGuideScreen(FirstGameGuideConfig guide)
     {
@@ -69,12 +70,15 @@ public partial class FirstGameGuideScreen : PanelContainer
         nav.AddThemeConstantOverride("separation", 10);
         _prev = NoirTheme.StyleSecondary(new Button { Text = "Назад", CustomMinimumSize = new Vector2(130, 44) });
         _next = NoirTheme.StylePrimary(new Button { Text = "Далі", CustomMinimumSize = new Vector2(150, 44) }, 16);
-        var close = NoirTheme.StyleSecondary(new Button { Text = "До меню", CustomMinimumSize = new Vector2(130, 44) });
+        var close = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(130, 44) });
         _prev.Pressed += () => { _index = Math.Max(0, _index - 1); Render(); };
         _next.Pressed += () => { _index = Math.Min(_guide.Lessons.Length - 1, _index + 1); Render(); };
         close.Pressed += () => Closed?.Invoke();
         nav.AddChild(_prev);
         nav.AddChild(_next);
+        var details = NoirTheme.StyleSecondary(new Button { Text = "Докладні правила" });
+        details.Pressed += () => DetailedRulesRequested?.Invoke();
+        nav.AddChild(details);
         nav.AddChild(close);
         root.AddChild(nav);
 

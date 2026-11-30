@@ -7,19 +7,12 @@ namespace House.Table;
 public partial class RiskGauge : Control
 {
     private const int SegmentCount = 10;
-    private readonly string _title;
-    private readonly bool _crowd;
+    [Export] public string Title { get; set; } = "";
+    [Export] public bool Crowd { get; set; }
     private Label _reading = null!;
     private Label _level = null!;
     private float _fill;
     private Color _color;
-
-    public RiskGauge(string title, bool crowd)
-    {
-        _title = title;
-        _crowd = crowd;
-        MouseFilter = MouseFilterEnum.Ignore;
-    }
 
     public override void _Ready()
     {
@@ -27,7 +20,7 @@ public partial class RiskGauge : Control
         _reading.Position = new Vector2(43, 0);
         _reading.Size = new Vector2(Size.X - 43, 25);
         AddChild(_reading);
-        _level = NoirTheme.Body("", 14, NoirTheme.Muted);
+        _level = NoirTheme.Body("", 16, NoirTheme.Muted);
         _level.Position = new Vector2(43, 44);
         _level.Size = new Vector2(Size.X - 43, 24);
         AddChild(_level);
@@ -37,7 +30,7 @@ public partial class RiskGauge : Control
     {
         _fill = (float)value / maximum * SegmentCount;
         _color = level >= RiskAlertLevel.Danger ? new Color("e06857") : NoirTheme.Gold;
-        _reading.Text = $"{_title}  {value}/{maximum}";
+        _reading.Text = $"{Title}  {value}/{maximum}";
         _level.Text = level switch
         {
             RiskAlertLevel.Critical => "Критичний ризик",
@@ -52,7 +45,7 @@ public partial class RiskGauge : Control
     public override void _Draw()
     {
         DrawCircle(new Vector2(19, 30), 17, new Color("34282c"), true, -1, true);
-        if (_crowd)
+        if (Crowd)
         {
             DrawPerson(new Vector2(11, 31), 3);
             DrawPerson(new Vector2(27, 31), 3);

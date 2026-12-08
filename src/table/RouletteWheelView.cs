@@ -19,6 +19,15 @@ public partial class RouletteWheelView : Node2D
     private float _magnetCharge = 1f;
     private float _magnetHeat;
     private Tween? _settle;
+    private Control _pocketInput = null!;
+    private Label _targetNumber = null!;
+    private int _sectorRadius;
+    private int _hoverIndex = -1;
+    private bool _showTiming;
+    private const float PocketStep = Mathf.Tau / 37;
+
+    public event Action<int>? PocketSelected;
+    public bool ShowInputTip { get; set; }
 
     public override void _Ready()
     {
@@ -35,15 +44,90 @@ public partial class RouletteWheelView : Node2D
                 HorizontalAlignment = HorizontalAlignment.Center,
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
-            label.AddThemeFontSizeOverride("font_size", 12);
+            label.AddThemeFontSizeOverride("font_size", 14);
+            label.AddThemeConstantOverride("outline_size", 3);
+            label.AddThemeColorOverride("font_outline_color", new Color("12101a"));
             label.AddThemeColorOverride("font_color", Cream);
             _rotor.AddChild(label);
         }
+
+        _targetNumber = new Label
+        {
+            Position = new Vector2(-32, -21), Size = new Vector2(64, 42),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _targetNumber.AddThemeFontSizeOverride("font_size", 28);
+        _targetNumber.AddThemeColorOverride("font_color", Gold);
+        AddChild(_targetNumber);
+
+        _pocketInput = new Control
+        {
+            Name = "WheelPocketInput", Position = new Vector2(-168, -168), Size = new Vector2(336, 336),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            TooltipText = ShowInputTip ? "Оберіть число на ободі. Стрілки переміщують ціль, коли колесо у фокусі." : ""
+        };
+        _pocketInput.GuiInput += HandlePocketInput;
+        _pocketInput.MouseExited += () => SetHoveredPocket(-1);
+        _pocketInput.FocusEntered += QueueRedraw;
+        _pocketInput.FocusExited += QueueRedraw;
+        AddChild(_pocketInput);
     }
 
-    public void ConfigurePlanning(int targetIndex, WheelManipulation gesture)
+    public void SetSelectionEnabled(bool enabled)
     {
-        _targetIndex = Math.Clamp(targetIndex, 0, 36);
+        _pocketInput.MouseFilter = enabled ? Control.MouseFilterEnum.Stop : Control.MouseFilterEnum.Ignore;
+        _pocketInput.FocusMode = enabled ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+        if (!enabled)
+        {
+            _pocketInput.ReleaseFocus();
+            SetHoveredPocket(-1);
+        }
+        QueueRedraw();
+    }
+
+    private void HandlePocketInput(InputEvent input)
+    {
+        if (input is InputEventKey { Pressed: true, Keycode: Key.Left or Key.Right } key)
+        {
+            int step = key.Keycode == Key.Right ? 1 : -1;
+            PocketSelected?.Invoke(Mathf.PosMod(_targetIndex + step, RouletteGame.Wheel.Count));
+            _pocketInput.AcceptEvent();
+            return;
+        }
+
+        if (input is not InputEventMouse mouse)
+            return;
+
+        Vector2 point = mouse.Position + _pocketInput.Position;
+        float radius = point.Length();
+        int hovered = radius is >= 102 and <= 166
+            ? Mathf.PosMod(Mathf.RoundToInt((point.Angle() + Mathf.Pi / 2 - (float)_angle) / PocketStep), RouletteGame.Wheel.Count)
+            : -1;
+        SetHoveredPocket(hovered);
+        if (hovered >= 0 && input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        {
+            _pocketInput.GrabFocus();
+            PocketSelected?.Invoke(hovered);
+            _pocketInput.AcceptEvent();
+        }
+    }
+
+    private void SetHoveredPocket(int index)
+    {
+        if (index == _hoverIndex)
+            return;
+        _hoverIndex = index;
+        _pocketInput.MouseDefaultCursorShape = index >= 0 ? Control.CursorShape.PointingHand : Control.CursorShape.Arrow;
+        QueueRedraw();
+    }
+
+    public void ConfigurePlanning(int targetIndex, int sectorRadius, WheelManipulation gesture, bool showTiming)
+    {
+        _targetIndex = Math.Clamp(targetIndex, 0, RouletteGame.Wheel.Count - 1);
+        _targetNumber.Text = RouletteGame.Wheel[_targetIndex].ToString();
+        _sectorRadius = sectorRadius;
+        _showTiming = showTiming;
         _magnetCharge = (float)gesture.Charge;
         _magnetHeat = (float)gesture.Heat;
         _contact = gesture.Contact && gesture.Result is null;
@@ -64,6 +148,7 @@ public partial class RouletteWheelView : Node2D
             target -= Math.Tau;
         float ballStart = _ballAngle;
         _planning = false;
+        _targetNumber.Hide();
         _settle = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         _settle.TweenMethod(Callable.From<double>(v => { _angle = v; _rotor.Rotation = (float)_angle; QueueRedraw(); }), _angle, target, 1.05);
         _settle.TweenMethod(Callable.From<float>(v => { _ballAngle = v; QueueRedraw(); }), ballStart, -Mathf.Pi / 2 + Mathf.Tau * 2, 1.05);
@@ -74,6 +159,7 @@ public partial class RouletteWheelView : Node2D
         _settle?.Kill();
         _settle = null;
         _planning = true;
+        _targetNumber.Show();
         _ballAngle = -Mathf.Pi / 2;
     }
 
@@ -90,7 +176,7 @@ public partial class RouletteWheelView : Node2D
     public override void _Draw()
     {
         DrawCircle(Vector2.Zero, 168, new Color("12101a"));
-        DrawCircle(Vector2.Zero, 160, Gold);
+        DrawCircle(Vector2.Zero, 160, new Color("75603d"));
 
         for (int index = 0; index < 37; index++)
         {
@@ -103,8 +189,13 @@ public partial class RouletteWheelView : Node2D
             }
             int number = RouletteGame.Wheel[index];
             Color color = number == 0 ? new Color("1e4d3b") : RouletteGame.IsRed(number) ? new Color("b03a2e") : new Color("211c27");
+            int distance = Math.Abs(index - _targetIndex);
+            bool inSector = _planning && Math.Min(distance, RouletteGame.Wheel.Count - distance) <= _sectorRadius;
+            if (inSector)
+                color = color.Lerp(Gold, index == _targetIndex ? 0.64f : 0.30f);
             DrawColoredPolygon(points.ToArray(), color);
-
+            if (inSector)
+                DrawArc(Vector2.Zero, 158, (float)start, (float)start + PocketStep, 6, Gold, index == _targetIndex ? 6 : 4, true);
         }
 
         DrawCircle(Vector2.Zero, 100, new Color("1e4d3b"));
@@ -112,8 +203,16 @@ public partial class RouletteWheelView : Node2D
         DrawCircle(Vector2.Zero, 34, new Color("2b1e2e"));
         DrawArc(Vector2.Zero, 35, 0, Mathf.Tau, 48, Gold, 2, true);
 
+        if (_hoverIndex >= 0 && _planning)
+        {
+            float hovered = _hoverIndex * PocketStep - Mathf.Pi / 2 + (float)_angle;
+            DrawArc(Vector2.Zero, 162, hovered - PocketStep / 2, hovered + PocketStep / 2, 8, Cream, 4, true);
+        }
+        if (_pocketInput is not null && _pocketInput.HasFocus())
+            DrawArc(Vector2.Zero, 171, 0, Mathf.Tau, 92, new Color("efe6d088"), 1.5f, true);
+
         // Magnet charge & heat rings
-        if (_planning)
+        if (_planning && _showTiming)
         {
             float center = (float)(_targetIndex * Math.Tau / 37 - Math.PI / 2 + _angle);
             DrawArc(Vector2.Zero, 157, center - _contactArc, center + _contactArc, 24, new Color("f4c553"), 5, true);

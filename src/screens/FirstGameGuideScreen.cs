@@ -22,6 +22,7 @@ public partial class FirstGameGuideScreen : PanelContainer
     private Button? _zoomSource;
 
     public event Action? Closed;
+    public event Action? DetailedRulesRequested;
 
     public FirstGameGuideScreen(FirstGameGuideConfig guide)
     {
@@ -75,6 +76,9 @@ public partial class FirstGameGuideScreen : PanelContainer
         close.Pressed += () => Closed?.Invoke();
         nav.AddChild(_prev);
         nav.AddChild(_next);
+        var details = NoirTheme.StyleSecondary(new Button { Text = "Докладні правила" });
+        details.Pressed += () => DetailedRulesRequested?.Invoke();
+        nav.AddChild(details);
         nav.AddChild(close);
         root.AddChild(nav);
 

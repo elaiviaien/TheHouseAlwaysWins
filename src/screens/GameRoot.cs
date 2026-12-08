@@ -121,8 +121,7 @@ public partial class GameRoot : Control
             ShowTable(checkpoint: null, practiceMode: null);
         };
         menu.ContinueShiftRequested += () => ShowTable(LoadCheckpoint(), practiceMode: null);
-        menu.TutorialRequested += ShowTutorial;
-        menu.GuideRequested += ShowGuide;
+        menu.TutorialRequested += () => ShowTraining();
         menu.MinigamesRequested += ShowCatalog;
         menu.SettingsRequested += ShowSettings;
         menu.QuitRequested += QuitFromMenu;
@@ -140,13 +139,13 @@ public partial class GameRoot : Control
         tree.Quit(exitCode);
     }
 
-    private void ShowTutorial()
+    private FirstTable ShowTraining() => ShowTable(null, null, training: true);
+
+    private void ShowDetailedRules()
     {
-        var cfg = ReadJson<TutorialConfig>("res://src/screens/config/tutorial.json");
-        var tutorial = new TutorialScreen(cfg);
-        tutorial.StartShiftRequested += () => ShowTable(checkpoint: null, practiceMode: null);
-        tutorial.Closed += ShowMainMenu;
-        SetScreen(tutorial);
+        var reference = new TutorialScreen(ReadJson<TutorialConfig>("res://src/screens/config/tutorial.json"));
+        reference.Closed += ShowGuide;
+        SetScreen(reference);
     }
 
     private void ShowGuide()
@@ -154,6 +153,7 @@ public partial class GameRoot : Control
         var cfg = ReadJson<FirstGameGuideConfig>("res://src/screens/config/first-game-guide.json");
         var guide = new FirstGameGuideScreen(cfg);
         guide.Closed += ShowMainMenu;
+        guide.DetailedRulesRequested += ShowDetailedRules;
         SetScreen(guide);
     }
 
@@ -174,12 +174,14 @@ public partial class GameRoot : Control
         SetScreen(settings);
     }
 
-    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode, bool saveProgress = true)
+    private FirstTable ShowTable(ShiftCheckpoint? checkpoint, CasinoGameType? practiceMode, bool saveProgress = true,
+        bool training = false)
     {
         PackedScene scene = ResourceLoader.Load<PackedScene>("res://src/table/FirstTable.tscn");
         var table = scene.Instantiate<FirstTable>();
         table.ExtendedTiming = _playerSettings.ExtendedTiming;
         table.PracticeTableMode = practiceMode;
+        table.IsTraining = training;
         table.ExitToMenuRequested += () =>
         {
             if (practiceMode is not null)
@@ -187,7 +189,7 @@ public partial class GameRoot : Control
             else
                 ShowMainMenu();
         };
-        if (practiceMode is null && saveProgress)
+        if (!training && practiceMode is null && saveProgress)
             table.CheckpointSaved += SaveCheckpoint;
         table.SfxRequested += sfx => _audio.PlaySfx(sfx);
         SetScreen(table);
@@ -195,7 +197,8 @@ public partial class GameRoot : Control
         if (checkpoint is not null)
             table.RestoreCheckpoint(checkpoint);
         else
-            table.StartNewCampaign(seed: NextSeed(19));
+            // Перша навчальна роздача показує, як рука на 15 може перебрати.
+            table.StartNewCampaign(seed: training ? 88 : NextSeed(19));
 
         return table;
     }
@@ -213,49 +216,13 @@ public partial class GameRoot : Control
             case "dice":
                 ShowTable(null, CasinoGameType.Dice);
                 break;
-            case "deck":
-            {
-                var overlay = new DeckCheckOverlay(_playerSettings.ExtendedTiming, NextSeed(31));
-                overlay.Closed += ShowCatalog;
-                overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
-                SetScreen(overlay);
-                break;
-            }
-            case "coins":
-            {
-                var overlay = new CoinFlickOverlay(NextSeed(41));
-                overlay.Closed += ShowCatalog;
-                overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
-                SetScreen(overlay);
-                break;
-            }
-            case "micro-Hold":
-                LaunchMicro(MicroInput.Hold, "Ритм руху");
-                break;
-            case "micro-Memory":
-                LaunchMicro(MicroInput.Memory, "Пам'ять карт");
-                break;
-            case "micro-Track":
-                LaunchMicro(MicroInput.Track, "Стеження за картою");
-                break;
-            case "micro-Search":
-                LaunchMicro(MicroInput.Search, "Змінена ставка");
-                break;
-            case "micro-Trace":
-                LaunchMicro(MicroInput.Trace, "Точний слід");
-                break;
             default:
-                ShowCatalog();
+                if (TableExercise.Find(id) is { } exercise)
+                    SetScreen(exercise.Open(NextSeed(exercise.PracticeSeed), _playerSettings.ExtendedTiming, _ => ShowCatalog(), _audio.PlaySfx));
+                else
+                    ShowCatalog();
                 break;
         }
-    }
-
-    private void LaunchMicro(MicroInput input, string title)
-    {
-        var overlay = new MicroChallengeOverlay(input, title, NextSeed(53), assisted: _playerSettings.ExtendedTiming);
-        overlay.Closed += ShowCatalog;
-        overlay.SfxRequested += sfx => _audio.PlaySfx(sfx);
-        SetScreen(overlay);
     }
 
     private async void RunScreenCapture()
@@ -280,17 +247,29 @@ public partial class GameRoot : Control
             ShowMainMenu();
             await Snap("01-menu");
 
-            ShowTutorial();
-            await Snap("02-tutorial");
+            FirstTable training = ShowTraining();
+            await Snap("02-training-briefing");
+            training.Advance();
+            training.Advance();
+            await Snap("29-training-blackjack");
 
             ShowGuide();
             await Snap("03-guide");
+
+            FirstTable lucky = ShowTable(new ShiftCheckpoint(0, 19, 0, 0m, 0m, 94, 2, 0, 0),
+                CasinoGameType.Blackjack, saveProgress: false);
+            PlayFirstRound(lucky);
+            await Snap("31-luck-blackjack");
 
             ShowCatalog();
             await Snap("04-catalog");
 
             ShowSettings();
             await Snap("05-settings");
+
+            FirstTable regular = ShowTable(null, null, saveProgress: false);
+            regular.Advance();
+            await Snap("32-regular-shift");
 
             FirstTable bj = ShowTable(null, CasinoGameType.Blackjack);
             bj.Advance(); // start round + bets
@@ -301,13 +280,16 @@ public partial class GameRoot : Control
             FirstTable wheel = ShowTable(null, CasinoGameType.Roulette);
             wheel.Advance(); // start roulette round
             await Snap("07-roulette", 0.35);
+            await QualifyMagnetInTest(wheel);
+            await ReachFullMagnetInTest(wheel);
+            await Snap("30-magnet-full");
 
             FirstTable dice = ShowTable(null, CasinoGameType.Dice);
             dice.Advance(); // start dice round
             await Snap("08-dice", 0.35);
             if (GetViewport().GuiGetHoveredControl() is null)
                 GetViewport().NotifyMouseEntered();
-            ButtonControl(dice, "Підготувати відскок").EmitSignal(Button.SignalName.Pressed);
+            OpenTrickForTest(dice, "Підготувати відскок", "micro-Trace");
             var diceExercise = dice.GetNode<MicroChallengeOverlay>("ShiftInterlude");
             await Snap("26-dice-preparation");
             await CompleteTrace(diceExercise);
@@ -319,7 +301,9 @@ public partial class GameRoot : Control
             SendClick(bounce, false);
 
             LaunchFromCatalog("coins");
-            StartExercise(_screenHost.GetChild<Control>(0));
+            Control coins = _screenHost.GetChild<Control>(0);
+            await Snap("09-coin-flick-ready");
+            ButtonControl(coins, "Почати партію").EmitSignal(Button.SignalName.Pressed);
             await Snap("09-coin-flick", 0.3);
 
             LaunchFromCatalog("deck");
@@ -374,12 +358,11 @@ public partial class GameRoot : Control
             swapTable.Advance();
             swapTable.Advance();
             ButtonControl(swapTable, "Підміна").EmitSignal(Button.SignalName.Pressed);
-            StartExercise(swapTable.GetNode<MicroChallengeOverlay>("ShiftInterlude"));
             await Snap("21-swap-exercise");
 
             FirstTable missedTrick = ShowTable(null, CasinoGameType.Roulette);
             missedTrick.Advance();
-            ButtonControl(missedTrick, "Підготувати магніт").EmitSignal(Button.SignalName.Pressed);
+            OpenTrickForTest(missedTrick, "Підготувати магніт", "micro-Timing");
             var missedExercise = missedTrick.GetNode<MicroChallengeOverlay>("ShiftInterlude");
             StartExercise(missedExercise);
             ButtonControl(missedExercise, "Подати імпульс").EmitSignal(Button.SignalName.Pressed);
@@ -402,10 +385,13 @@ public partial class GameRoot : Control
             GD.Print("SMOKE: Starting end-to-end Godot verification...");
 
             ShowMainMenu();
-            GD.Print("SMOKE: PASS MainMenuScreen");
+            if (Controls<Button>(_screenHost.GetChild<Control>(0))
+                .Any(button => button.IsVisibleInTree() && button.Text == "Як грати"))
+                throw new InvalidOperationException("The main menu still shows the removed guide entry.");
+            GD.Print("SMOKE: PASS Main menu has no separate guide entry");
 
-            ShowTutorial();
-            GD.Print("SMOKE: PASS TutorialScreen");
+            ShowTraining();
+            GD.Print("SMOKE: PASS Training opens a playable shift");
 
             ShowGuide();
             GD.Print("SMOKE: PASS FirstGameGuideScreen");
@@ -416,10 +402,12 @@ public partial class GameRoot : Control
             ShowSettings();
             GD.Print("SMOKE: PASS SettingsScreen");
 
-            foreach (string id in new[] { "deck", "coins", "micro-Hold", "micro-Memory", "micro-Track", "micro-Search", "micro-Trace" })
+            foreach (MinigameCatalogEntry entry in ReadJson<MinigameCatalogEntry[]>("res://src/screens/config/minigames.json"))
             {
-                LaunchFromCatalog(id);
-                GD.Print($"SMOKE: PASS Catalog minigame '{id}'");
+                LaunchFromCatalog(entry.Id);
+                if (_screenHost.GetChild(0) is MinigameCatalogScreen)
+                    throw new InvalidOperationException($"No practice opening was registered for {entry.Id}.");
+                GD.Print($"SMOKE: PASS Catalog practice '{entry.Id}'");
             }
 
             // Play through all 3 shifts (rotating Blackjack, Roulette, Dice)
@@ -461,6 +449,7 @@ public partial class GameRoot : Control
             restored.TogglePause();
             GD.Print("SMOKE: PASS Checkpoint restore & pause toggle");
 
+            await CheckPlaytestGuidance();
             await CheckPolishedInputs();
 
             GD.Print("SMOKE: ALL CHECKS PASSED");

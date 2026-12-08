@@ -13,6 +13,30 @@ public partial class FirstTable
     private int _trickAttempts;
     private bool _magnetQualified;
     private bool _diceQualified;
+    private Button _exerciseButton = null!;
+    private TableExercise[] _exerciseOrder = Array.Empty<TableExercise>();
+    private SeededRandom _trickRandom = null!;
+    private TableExercise[] _trickOrder = Array.Empty<TableExercise>();
+    private int _nextTrickExercise;
+    internal TableExercise? NextTrickExerciseForTest { get; set; }
+
+    internal TableExercise RoundExercise
+    {
+        get
+        {
+            int completed = _progression!.Shifts.Take(_shiftIndex).Sum(shift => shift.RoundLimit) + _completedRounds;
+            return _exerciseOrder[completed % _exerciseOrder.Length];
+        }
+    }
+
+    private void OpenRoundExercise()
+    {
+        if (PracticeTableMode is not null || !_shiftStarted || _shiftFinished || _paused || _interlude is not null ||
+            _roundActive && !_roundSettled)
+            return;
+
+        PresentInterlude(RoundExercise.Open(TrickSeed(0), ExtendedTiming, _ => CloseInterlude(), ForwardInterludeSound, "До столу"));
+    }
 
     private bool CanOpenLuckGame => !_paused && !_shiftFinished && _luck is not null && !_luckGameUsedThisRound &&
         (_roundSettled || !_roundActive) && _interlude is null;
@@ -35,8 +59,8 @@ public partial class FirstTable
         {
             _luckGameUsedThisRound = true;
             _cause = _luck!.Snapshot().LastReason;
-            if (PracticeTableMode is null)
-                SaveCheckpoint();
+            _lastLuckChange = _cause;
+            SaveCheckpoint();
             SfxRequested?.Invoke("chips");
         };
         PresentInterlude(game);
@@ -47,25 +71,53 @@ public partial class FirstTable
 
     internal int TrickSeed(int attempt) => unchecked(Seed * 397 + _shiftIndex * 101 + _completedRounds * 17 + attempt);
 
-    private void OpenTrick(MicroInput exercise, string title, string resumeText, Action onSuccess, string? exposureEvent = null)
+    private void StartTrickPool()
+    {
+        _trickRandom = new SeededRandom(unchecked(Seed ^ _shiftIndex * 811 ^ _completedRounds * 67 ^ 0x7FDE));
+        _trickOrder = TableExercise.Shuffle(_trickRandom);
+        _nextTrickExercise = 0;
+    }
+
+    private TableExercise DrawTrickExercise()
+    {
+        if (NextTrickExerciseForTest is { } fixture)
+        {
+            NextTrickExerciseForTest = null;
+            return fixture;
+        }
+
+        if (_nextTrickExercise == _trickOrder.Length)
+        {
+            TableExercise previous = _trickOrder[^1];
+            _trickOrder = TableExercise.Shuffle(_trickRandom);
+            if (_trickOrder[0] == previous)
+            {
+                int next = 1 + _trickRandom.NextInt(_trickOrder.Length - 1);
+                (_trickOrder[0], _trickOrder[next]) = (_trickOrder[next], _trickOrder[0]);
+            }
+            _nextTrickExercise = 0;
+        }
+        return _trickOrder[_nextTrickExercise++];
+    }
+
+    private void OpenTrick(string title, string resumeText, Action onSuccess, string? exposureEvent = null)
     {
         int attempt = ++_trickAttempts;
-        int seed = TrickSeed(attempt);
-        var game = new MicroChallengeOverlay(exercise, title, seed, inShift: true, successAction: resumeText,
-            recordFailure: exposed =>
-            {
-                string eventType = exposed && exposureEvent is not null ? exposureEvent : "micro-challenge-fail";
-                return RecordTrickFailure(eventType, $"exercise-{_shiftIndex}-{_completedRounds}-{attempt}", "Вправу не пройдено.");
-            }, assisted: ExtendedTiming, easyBounce: _activeGame == CasinoGameType.Dice);
-        game.SfxRequested += ForwardInterludeSound;
-        game.Closed += () =>
+        var context = new TrickExercise(title, resumeText, exposed =>
+        {
+            string eventType = exposed && exposureEvent is not null ? exposureEvent : "micro-challenge-fail";
+            return RecordTrickFailure(eventType, $"exercise-{_shiftIndex}-{_completedRounds}-{attempt}", "Вправу не пройдено.");
+        }, EasyTrace: _activeGame == CasinoGameType.Dice);
+
+        Control game = null!;
+        game = DrawTrickExercise().Open(TrickSeed(attempt), ExtendedTiming, result =>
         {
             if (_interlude != game)
                 return;
-            if (game.Result is true)
+            if (result is true)
                 onSuccess();
             CloseInterlude();
-        };
+        }, ForwardInterludeSound, trick: context);
         PresentInterlude(game);
     }
 
@@ -80,6 +132,7 @@ public partial class FirstTable
         int luckDelta = _luck.RecordDealerMinigame(success: false).DealerLuck - before;
         string feedback = $"Удача круп'є {luckDelta:+0;-0;0} · Підозра гостей {change.CrowdDelta:+0;-0;0}";
         _cause = $"{reason} {feedback}.";
+        _lastLuckChange = _cause;
         return feedback;
     }
 

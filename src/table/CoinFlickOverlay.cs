@@ -26,6 +26,9 @@ public partial class CoinFlickOverlay : PanelContainer
     private Button _pauseButton = null!;
     private Button _readyButton = null!;
     private Button _retryButton = null!;
+    private Button _returnButton = null!;
+    private readonly TrickExercise? _trick;
+    private string? _failureFeedback;
     private HBoxContainer _controls = null!;
     private Texture2D? _boardTexture;
     private Texture2D? _cupTexture;
@@ -38,42 +41,69 @@ public partial class CoinFlickOverlay : PanelContainer
 
     public event Action? Closed;
     public event Action<string>? SfxRequested;
-
-    public CoinFlickOverlay(int seed = 41)
+    public bool? Result => _game?.State switch
     {
+        FlickState.Won => true,
+        FlickState.Lost or FlickState.Draw => false,
+        _ => null
+    };
+
+    private readonly string _backText;
+
+    public CoinFlickOverlay(int seed = 41, string backText = "До каталогу", TrickExercise? trick = null)
+    {
+        _backText = backText;
+        _trick = trick;
         _seed = seed;
     }
 
     public override void _Ready()
     {
-        NoirTheme.StyleFullScreen(this, 22);
-        var root = new VBoxContainer();
-        root.AddThemeConstantOverride("separation", 10);
-        AddChild(root);
+        AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        NoirTheme.AddBackdrop(this, 0.24f);
+        var center = new CenterContainer();
+        AddChild(center);
+        var frame = new PanelContainer { CustomMinimumSize = new Vector2(1148, 0) };
+        frame.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(new Color("12101af7"), 26));
+        center.AddChild(frame);
 
-        root.AddChild(NoirTheme.Heading("Фішки на сукні", 24));
-        _score = NoirTheme.Body("", 16, NoirTheme.Gold);
-        _status = NoirTheme.Body("", 15, NoirTheme.Muted);
-        _aimHelp = NoirTheme.Body("", 15, NoirTheme.Cream);
-        _aimHelp.CustomMinimumSize = new Vector2(0, 22);
-        root.AddChild(_score);
-        root.AddChild(_status);
-        root.AddChild(_aimHelp);
+        var root = new VBoxContainer();
+        root.AddThemeConstantOverride("separation", 18);
+        frame.AddChild(root);
+        string title = _trick is null ? "Фішки на сукні" : $"Фішки на сукні · {_trick.Title}";
+        root.AddChild(NoirTheme.Heading(title, 32));
+
+        var content = new HBoxContainer();
+        content.AddThemeConstantOverride("separation", 24);
+        root.AddChild(content);
+        var sidebar = new VBoxContainer { CustomMinimumSize = new Vector2(298, 0) };
+        sidebar.AddThemeConstantOverride("separation", 14);
+        _score = NoirTheme.Heading("", 20);
+        _status = NoirTheme.Body("", 17, NoirTheme.Cream);
+        _aimHelp = NoirTheme.Body("", 16, NoirTheme.Muted);
+        sidebar.AddChild(_score);
+        sidebar.AddChild(new HSeparator());
+        sidebar.AddChild(_status);
+        sidebar.AddChild(_aimHelp);
 
         _boardTexture = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-board-v1.png");
-        _cupTexture = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-cup-v1.png");
-        _coinTexture = NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-token-v1.png");
+        // PNGs include transparent margins. Fit the art itself to the shot and cup hit areas.
+        if (NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-cup-v1.png") is { } cup)
+            _cupTexture = new AtlasTexture { Atlas = cup, Region = new Rect2(240, 200, 808, 808), FilterClip = true };
+        if (NoirTheme.LoadTexture("res://assets/art/minigames/coin-flick-token-v1.png") is { } token)
+            _coinTexture = new AtlasTexture { Atlas = token, Region = new Rect2(325, 300, 616, 616), FilterClip = true };
         _boardCanvas = new Control
         {
             Name = "FlickBoard",
-            CustomMinimumSize = new Vector2(720, 340),
+            CustomMinimumSize = new Vector2(774, 430),
             SizeFlagsVertical = SizeFlags.ExpandFill,
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
         _boardCanvas.Draw += DrawBoard;
         _boardCanvas.GuiInput += HandleBoardInput;
         _boardCanvas.Resized += _boardCanvas.QueueRedraw;
-        root.AddChild(_boardCanvas);
+        content.AddChild(_boardCanvas);
+        content.AddChild(sidebar);
 
         var controls = _controls = new HBoxContainer();
         controls.AddThemeConstantOverride("separation", 10);
@@ -98,24 +128,34 @@ public partial class CoinFlickOverlay : PanelContainer
         _shootBtn = NoirTheme.StylePrimary(new Button { Text = "Запустити фішку", CustomMinimumSize = new Vector2(180, 44) }, 16);
         _shootBtn.Pressed += FireShot;
         controls.AddChild(_shootBtn);
-        root.AddChild(controls);
+        var controlSlot = new MarginContainer { CustomMinimumSize = new Vector2(0, 44) };
+        controlSlot.AddChild(controls);
+        root.AddChild(controlSlot);
 
         var nav = new HBoxContainer();
         nav.AddThemeConstantOverride("separation", 10);
+        nav.Alignment = BoxContainer.AlignmentMode.End;
         var retry = _retryButton = NoirTheme.StyleSecondary(new Button { Text = "Нова партія", CustomMinimumSize = new Vector2(130, 40) }, 14);
         retry.Pressed += () => { _seed += 11; ShowInstructions(); };
-        _readyButton = NoirTheme.StylePrimary(new Button { Text = "Готовий", CustomMinimumSize = new Vector2(130, 44) });
+        _readyButton = NoirTheme.StylePrimary(new Button { Text = "Почати партію", CustomMinimumSize = new Vector2(166, 44) });
         _readyButton.Pressed += StartMatch;
         nav.AddChild(_readyButton);
         _pauseButton = NoirTheme.StyleSecondary(new Button { Text = "Пауза", CustomMinimumSize = new Vector2(130, 40) }, 14);
         _pauseButton.Pressed += TogglePause;
-        var back = NoirTheme.StyleSecondary(new Button { Text = "До каталогу", CustomMinimumSize = new Vector2(130, 40) }, 14);
-        back.Pressed += () => Closed?.Invoke();
+        _returnButton = NoirTheme.StyleSecondary(new Button
+        {
+            Text = _trick?.ExitText(null) ?? _backText, CustomMinimumSize = new Vector2(130, 40)
+        }, 14);
+        _returnButton.Pressed += () => Closed?.Invoke();
         nav.AddChild(retry);
         nav.AddChild(_pauseButton);
-        nav.AddChild(back);
+        nav.AddChild(_returnButton);
         root.AddChild(nav);
 
+        _config = JsonSerializer.Deserialize<CoinFlickConfig>(
+            Godot.FileAccess.GetFileAsString("res://src/table/config/coin-flick.json"), JsonOpts)!;
+        if (_trick is not null)
+            _config = _config with { TargetScore = 1, MaximumShots = 1 };
         ShowInstructions();
     }
 
@@ -123,14 +163,16 @@ public partial class CoinFlickOverlay : PanelContainer
     {
         _dragOrigin = null;
         _pull = Vector2.Zero;
-        _game = null!;
+        _game = new CoinFlick(_config, new SeededRandom(_seed));
+        _paused = false;
+        _failureFeedback = null;
         _readyButton.Show();
         _retryButton.Hide();
         _pauseButton.Hide();
         _controls.Hide();
-        _score.Text = "";
-        _status.Text = "Виберіть фішку. Потягніть її назад і відпустіть, щоб спрямувати в лунку.";
-        _aimHelp.Text = "Можна також обрати кут і силу повзунками. Рикошет потрібно заявити перед ударом.";
+        _score.Text = _trick is null ? $"Ціль партії: {_config.TargetScore} очок" : "Один чистий удар";
+        _status.Text = "Влучіть рівно в одну іншу фішку, не скинувши жодної зі столу. Потягніть фішку назад, прицільтесь і відпустіть.";
+        _aimHelp.Text = "Можна також задати кут і силу повзунками. Якщо цілитеся від борта, заявіть рикошет до удару.";
         _boardCanvas.QueueRedraw();
         _readyButton.GrabFocus();
     }
@@ -149,14 +191,12 @@ public partial class CoinFlickOverlay : PanelContainer
 
     private void StartMatch()
     {
-        _config = JsonSerializer.Deserialize<CoinFlickConfig>(
-            Godot.FileAccess.GetFileAsString("res://src/table/config/coin-flick.json"), JsonOpts)!;
-        _game = new CoinFlick(_config, new SeededRandom(_seed));
-        _game.Start();
+        if (!_game.Start())
+            return;
         _powerSlider.MinValue = _config.MinimumPower;
         _paused = false;
         _readyButton.Hide();
-        _retryButton.Show();
+        _retryButton.Visible = _trick is null;
         _pauseButton.Show();
         _controls.Show();
         CancelDrag();
@@ -178,7 +218,8 @@ public partial class CoinFlickOverlay : PanelContainer
 
     public override void _Input(InputEvent input)
     {
-        if (_game is not null && input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        if (_game is not null && _game.State != FlickState.Preparing && (_trick is null || Result is null) &&
+            input is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
             TogglePause();
             GetViewport().SetInputAsHandled();
@@ -296,6 +337,21 @@ public partial class CoinFlickOverlay : PanelContainer
         };
         _score.Text = $"Рахунок: Ви {_game.PlayerScore} · {_game.Opponent.Title} {_game.OpponentScore} (ціль {_config.TargetScore}) · {turn}";
         _status.Text = _paused ? "Пауза · фізика зупинена." : _game.Reason;
+        if (_trick is not null && Result is bool passed)
+        {
+            _pauseButton.Hide();
+            if (_returnButton.Text != _trick.ExitText(passed))
+            {
+                _returnButton.Text = _trick.ExitText(passed);
+                _returnButton.GrabFocus();
+            }
+            _status.Text = passed ? "Чисте влучання. Трюк готовий." : "Чистого влучання немає.";
+            if (!passed)
+            {
+                _failureFeedback ??= _trick.RecordFailure(false);
+                _status.Text += $" {_failureFeedback}";
+            }
+        }
         _aimHelp.Text = CanAim ? "Потягніть фішку назад і відпустіть. Або задайте кут і силу повзунками." : "";
         _pauseButton.Text = _paused ? "Продовжити" : "Пауза";
         _shootBtn.Disabled = !CanAim || _dragOrigin is not null;
@@ -340,7 +396,7 @@ public partial class CoinFlickOverlay : PanelContainer
                 continue;
             Vector2 pos = origin + new Vector2((float)coin.Position.X, (float)coin.Position.Y) * scale;
             float r = (float)_config.Radius * scale;
-            bool selected = coin.Id == _game.Selected && _game.Actor == 0;
+            bool selected = _game.State != FlickState.Preparing && coin.Id == _game.Selected && _game.Actor == 0;
             if (_coinTexture is not null)
                 _boardCanvas.DrawTextureRect(_coinTexture, new Rect2(pos - new Vector2(r, r), new Vector2(r * 2, r * 2)), false, selected ? new Color("ffe184") : Colors.White);
             else

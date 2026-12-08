@@ -202,10 +202,63 @@ Console.WriteLine("PASS: audio config validation and danger ducking dynamics");
 string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 string ResolveAsset(string resPath) => Path.Combine(repoRoot, resPath.Replace("res://", "", StringComparison.Ordinal).Replace('/', Path.DirectorySeparatorChar));
 
+var liveWheelRules = JsonSerializer.Deserialize<WheelInputRules>(
+    File.ReadAllText(Path.Combine(repoRoot, "src", "table", "config", "wheel-manipulation.json")), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load wheel-manipulation.json.");
+for (int pocket = 0; pocket < 37; pocket++)
+{
+    var liveMagnet = new WheelManipulation(liveWheelRules, WheelTool.Magnet, pocket, radius: 2, assisted: false);
+    while (liveMagnet.Result is null && liveMagnet.Strength < liveWheelRules.DoseThresholds.Length)
+        liveMagnet.Tick(0.005, held: liveMagnet.Contact, paused: false);
+    WheelGestureResult result = liveMagnet.Finish();
+    if (result.Strength != liveWheelRules.DoseThresholds.Length || result.Exposed || result.Charge <= 0)
+        throw new InvalidOperationException($"Short, on-target holds failed to reach full strength at pocket index {pocket}.");
+}
+var heldOutside = new WheelManipulation(liveWheelRules, WheelTool.Magnet, targetIndex: 18, radius: 2, assisted: false);
+heldOutside.Tick(0.2, held: true, paused: false);
+if (heldOutside.Dose != 0 || heldOutside.Charge >= 1 || heldOutside.Heat <= 0)
+    throw new InvalidOperationException("Holding outside the arc must spend charge and heat without gaining strength.");
+Console.WriteLine("PASS: normal magnet can reach full strength safely on every sector");
+
+var roundLuckRules = JsonSerializer.Deserialize<RoundLuckRules>(
+    File.ReadAllText(Path.Combine(repoRoot, "src", "table", "config", "round-luck.json")), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load round-luck.json.");
+roundLuckRules.Validate();
+var dealerEdge = new RoundLuck(92, 92);
+var guestEdge = new RoundLuck(-92, 92);
+decimal[] exampleStakes = { 10m, 9m };
+ClientAction Decide(SeatSnapshot seat, Card _) => seat.Total < (seat.Seat == 0 ? 16 : 17)
+    ? ClientAction.Hit : ClientAction.Stand;
+int fairWins = 0, favoredWins = 0, guestFavoredWins = 0;
+for (int seed = 0; seed < 1000; seed++)
+{
+    decimal Score(int planSeed) => RoundLuck.ForecastBlackjack(new SeededRandom(planSeed), exampleStakes, Decide);
+    if (Score(seed) > 0)
+        fairWins++;
+    var dealerRandom = new SeededRandom(seed);
+    int dealerResult = dealerEdge.RollsInfluence(dealerRandom)
+        ? dealerEdge.Select(roundLuckRules.CandidateCount, () => dealerRandom.NextInt(int.MaxValue), Score).Result : seed;
+    if (Score(dealerResult) > 0)
+        favoredWins++;
+    var guestRandom = new SeededRandom(seed);
+    int guestResult = guestEdge.RollsInfluence(guestRandom)
+        ? guestEdge.Select(roundLuckRules.CandidateCount, () => guestRandom.NextInt(int.MaxValue), Score).Result : seed;
+    if (Score(guestResult) > 0)
+        guestFavoredWins++;
+}
+if (favoredWins < 875 || favoredWins < fairWins + 250 || guestFavoredWins >= fairWins - 150)
+    throw new InvalidOperationException($"Unexpected blackjack luck effect: fair {fairWins}, dealer {favoredWins}, guests {guestFavoredWins}.");
+Console.WriteLine($"PASS: blackjack profit at even luck {fairWins}/1000, dealer 94 vs 2 {favoredWins}/1000, reverse {guestFavoredWins}/1000");
+
 var tutorial = JsonSerializer.Deserialize<TutorialConfig>(
     File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "tutorial.json")), jsonOptions)
     ?? throw new InvalidOperationException("Failed to load tutorial.json.");
 tutorial.Validate();
+foreach (TutorialHint step in tutorial.Hints)
+{
+    if (!File.Exists(ResolveAsset($"res://assets/art/tutorial/{step.Image}")))
+        throw new InvalidOperationException($"Missing tutorial image: {step.Image}");
+}
 
 var guide = JsonSerializer.Deserialize<FirstGameGuideConfig>(
     File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "first-game-guide.json")), jsonOptions)
@@ -221,8 +274,13 @@ var catalog = JsonSerializer.Deserialize<MinigameCatalogEntry[]>(
     File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "minigames.json")), jsonOptions)
     ?? throw new InvalidOperationException("Failed to load minigames.json.");
 MinigameCatalogValidator.Validate(catalog);
-if (catalog.Length != 10)
-    throw new InvalidOperationException($"Expected 10 in-scope minigame catalog entries, got {catalog.Length}.");
+var expectedCatalog = new HashSet<string>
+{
+    "cards", "wheel", "dice", "coins", "deck", "micro-Hold", "micro-Memory", "micro-Track",
+    "micro-Search", "micro-Trace", "micro-Timing"
+};
+if (!expectedCatalog.SetEquals(catalog.Select(entry => entry.Id)))
+    throw new InvalidOperationException("The catalog must expose every table and exercise, including magnet timing.");
 foreach (MinigameCatalogEntry entry in catalog)
 {
     if (!File.Exists(ResolveAsset(entry.Image)))

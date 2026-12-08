@@ -1,13 +1,14 @@
 namespace House.Screens.Logic;
 
-public sealed record TutorialHint(string Title, string Body);
+public sealed record TutorialHint(string Title, string Body, string Image);
 
 public sealed record TutorialConfig(TutorialHint[] Hints)
 {
     public void Validate()
     {
         if (Hints is null || Hints.Length == 0
-            || Hints.Any(h => h is null || string.IsNullOrWhiteSpace(h.Title) || string.IsNullOrWhiteSpace(h.Body)))
+            || Hints.Any(h => h is null || string.IsNullOrWhiteSpace(h.Title)
+                || string.IsNullOrWhiteSpace(h.Body) || string.IsNullOrWhiteSpace(h.Image)))
             throw new ArgumentException("Tutorial configuration requires at least one valid hint.");
     }
 }

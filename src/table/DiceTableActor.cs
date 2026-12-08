@@ -10,7 +10,6 @@ public partial class DiceTableActor : Node2D
     private readonly AtlasTexture[] _textures = new AtlasTexture[6];
     private readonly Tween?[] _settles = new Tween?[2];
     private Label _targetLabel = null!;
-    private Label _houseHelp = null!;
     private Control _aimPresentation = null!;
     private int _rim;
     private bool _aiming;
@@ -49,15 +48,8 @@ public partial class DiceTableActor : Node2D
         _aimPresentation.AddChild(_targetLabel);
 
         _targetLabel.Name = "DiceReleaseCue";
-        _houseHelp = NoirTheme.Body("", 16, NoirTheme.Muted);
-        _houseHelp.Position = new Vector2(-300, 148);
-        _houseHelp.Size = new Vector2(600, 24);
-        _houseHelp.HorizontalAlignment = HorizontalAlignment.Center;
-        _aimPresentation.AddChild(_houseHelp);
         _aimPresentation.Hide();
     }
-
-    public void SetHouseHint(string hint) => _houseHelp.Text = hint;
 
     private void AddDieLabel(string text, Vector2 position, Color color)
     {
@@ -82,7 +74,6 @@ public partial class DiceTableActor : Node2D
         _faces[1].Texture = _textures[Math.Clamp(_second, 1, 6) - 1];
         _aimPresentation.Show();
         bool inZone = Math.Abs(_power - _idealPower) <= _releaseBand;
-        _houseHelp.Visible = !qualified;
         _targetLabel.Text = !qualified ? $"Відскок · грань {_first}"
             : tooStrong ? "■  Надто сильно"
             : !holding ? "●  Затисніть кнопку відскоку"

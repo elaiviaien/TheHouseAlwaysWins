@@ -68,5 +68,12 @@
     "title": "Точний слід",
     "description": "Ведіть фішку по лінії. На кожній точці дочекайтеся, поки заповниться кільце.",
     "image": "res://assets/art/guide/micro-Trace.png"
+  },
+  {
+    "id": "micro-Timing",
+    "group": "Трюки",
+    "title": "Імпульс магніту",
+    "description": "Подайте короткий імпульс, коли мітка в золотій зоні. Два влучання завершують вправу.",
+    "image": "res://assets/art/guide/wheel-pulse.png"
   }
 ]

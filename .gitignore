@@ -15,3 +15,11 @@ export_credentials.cfg
 .mono/
 data_*/
 mono_crash.*.json
+
+bin/
+obj/
+build/
+*.user
+
+*.uid
+*.import

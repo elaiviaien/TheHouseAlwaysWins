@@ -21,42 +21,59 @@ public partial class SettingsScreen : PanelContainer
 
     public override void _Ready()
     {
+        AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        NoirTheme.AddBackdrop(this, 0.35f);
+
+        var center = new CenterContainer();
+        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(center);
+
+        var card = new PanelContainer { CustomMinimumSize = new Vector2(580, 0) };
+        card.AddThemeStyleboxOverride("panel", NoirTheme.PanelStyle(NoirTheme.CardBg, 28, NoirTheme.Gold));
+        center.AddChild(card);
+
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 10);
-        AddChild(box);
+        box.AddThemeConstantOverride("separation", 14);
+        card.AddChild(box);
 
-        box.AddChild(new Label { Text = "Налаштування" });
+        box.AddChild(NoirTheme.Heading("Налаштування", 28));
+        box.AddChild(NoirTheme.Body("Зміни зберігаються автоматично.", 14, NoirTheme.Muted));
 
-        var extended = new CheckButton { Text = "Допомога з точними діями (розширені таймінги)", ButtonPressed = _current.ExtendedTiming };
-        extended.Toggled += on => Apply(_current with { ExtendedTiming = on });
+        var extended = SettingToggle("Допомога з таймінгами", _current.ExtendedTiming,
+            on => Apply(_current with { ExtendedTiming = on }));
         box.AddChild(extended);
+        box.AddChild(SettingToggle("Повний екран", _current.Fullscreen, on => Apply(_current with { Fullscreen = on })));
+        box.AddChild(SettingToggle("Без звуку", _current.Muted, on => Apply(_current with { Muted = on })));
 
-        var fullscreen = new CheckButton { Text = "Повний екран", ButtonPressed = _current.Fullscreen };
-        fullscreen.Toggled += on =>
-        {
-            Apply(_current with { Fullscreen = on });
-            DisplayServer.WindowSetMode(on ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
-        };
-        box.AddChild(fullscreen);
-
-        var muted = new CheckButton { Text = "Вимкнути звук", ButtonPressed = _current.Muted };
-        muted.Toggled += on => Apply(_current with { Muted = on });
-        box.AddChild(muted);
-
-        box.AddChild(new Label { Text = "Гучність музики" });
+        box.AddChild(NoirTheme.Body("Гучність музики", 15));
         var music = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = _current.MusicVolume };
         music.ValueChanged += value => Apply(_current with { MusicVolume = value });
         box.AddChild(music);
 
-        box.AddChild(new Label { Text = "Гучність ефектів" });
+        box.AddChild(NoirTheme.Body("Гучність звукових ефектів", 15));
         var effects = new HSlider { MinValue = 0, MaxValue = 1, Step = 0.05, Value = _current.EffectsVolume };
         effects.ValueChanged += value => Apply(_current with { EffectsVolume = value });
         box.AddChild(effects);
 
-        var back = new Button { Text = "Назад" };
+        var back = NoirTheme.StylePrimary(new Button { Text = "Назад", CustomMinimumSize = new Vector2(0, 46) }, 16);
         back.Pressed += () => Closed?.Invoke();
         box.AddChild(back);
         extended.GrabFocus();
+    }
+
+    private static CheckButton SettingToggle(string label, bool initial, Action<bool> apply)
+    {
+        var button = new CheckButton { ButtonPressed = initial, CustomMinimumSize = new Vector2(0, 38) };
+        button.AddThemeFontSizeOverride("font_size", 16);
+        void ShowState(bool enabled) => button.Text = $"{label}   ·   {(enabled ? "Увімкнено" : "Вимкнено")}";
+        ShowState(initial);
+        button.Toggled += enabled =>
+        {
+            ShowState(enabled);
+            apply(enabled);
+        };
+        return button;
     }
 
     private void Apply(PlayerSettings updated)

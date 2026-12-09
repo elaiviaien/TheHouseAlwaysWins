@@ -325,6 +325,11 @@ var tutorial = JsonSerializer.Deserialize<TutorialConfig>(
     File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "tutorial.json")), jsonOptions)
     ?? throw new InvalidOperationException("Failed to load tutorial.json.");
 tutorial.Validate();
+foreach (TutorialHint step in tutorial.Hints)
+{
+    if (!File.Exists(ResolveAsset($"res://assets/art/tutorial/{step.Image}")))
+        throw new InvalidOperationException($"Missing tutorial image: {step.Image}");
+}
 
 var guide = JsonSerializer.Deserialize<FirstGameGuideConfig>(
     File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "first-game-guide.json")), jsonOptions)
@@ -340,8 +345,13 @@ var catalog = JsonSerializer.Deserialize<MinigameCatalogEntry[]>(
     File.ReadAllText(Path.Combine(repoRoot, "src", "screens", "config", "minigames.json")), jsonOptions)
     ?? throw new InvalidOperationException("Failed to load minigames.json.");
 MinigameCatalogValidator.Validate(catalog);
-if (catalog.Length != 10)
-    throw new InvalidOperationException($"Expected 10 in-scope minigame catalog entries, got {catalog.Length}.");
+var expectedCatalog = new HashSet<string>
+{
+    "cards", "wheel", "dice", "coins", "deck", "micro-Hold", "micro-Memory", "micro-Track",
+    "micro-Search", "micro-Trace", "micro-Timing"
+};
+if (!expectedCatalog.SetEquals(catalog.Select(entry => entry.Id)))
+    throw new InvalidOperationException("The catalog must expose every table and exercise, including magnet timing.");
 foreach (MinigameCatalogEntry entry in catalog)
 {
     if (!File.Exists(ResolveAsset(entry.Image)))

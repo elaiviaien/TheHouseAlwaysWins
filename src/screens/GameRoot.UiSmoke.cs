@@ -207,9 +207,9 @@ public partial class GameRoot
         GD.Print("SMOKE: PASS risk survives restore and new-shift relief applies once");
 
         async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        async Task WaitUntil(Func<bool> condition, string message)
+        async Task WaitUntil(Func<bool> condition, string message, ulong timeoutMs = 4000)
         {
-            ulong deadline = Time.GetTicksMsec() + 4000;
+            ulong deadline = Time.GetTicksMsec() + timeoutMs;
             while (!condition() && Time.GetTicksMsec() < deadline)
                 await Frame();
             if (!condition())
@@ -471,6 +471,9 @@ public partial class GameRoot
 
         FirstTable regularDice = ShowTable(null, CasinoGameType.Dice);
         regularDice.Advance();
+        if (!HasText(regularDice, label => label.Contains("Прохід: 2, 3, 12 → казино")) ||
+            !HasText(regularDice, label => label.Contains("Дубль: різні → казино")))
+            throw new InvalidOperationException("Dice table felt must always show clear rules for Pass and Double bets.");
         ButtonControl(regularDice, "Правила ставок").EmitSignal(Button.SignalName.Pressed);
         var diceRules = regularDice.FindChildren("*", "AcceptDialog", owned: false).OfType<AcceptDialog>()
             .Single(dialog => dialog.Title == "Ставки в костях");
@@ -489,7 +492,8 @@ public partial class GameRoot
         LaunchFromCatalog("deck");
         Control deck = _screenHost.GetChild<Control>(0);
         StartExercise(deck);
-        await WaitUntil(() => HasText(deck, label => label.StartsWith("Віяло складено")), "Deck preview did not reach the answer.");
+        ulong deckTimeout = (ulong)((ReadJson<DeckSpreadConfig>("res://src/table/config/deck-check.json").PreviewSeconds + 2.5) * 1000);
+        await WaitUntil(() => HasText(deck, label => label.StartsWith("Віяло складено")), "Deck preview did not reach the answer.", deckTimeout);
         if (Controls<CardView>(deck).Any(card => card.Face is not null))
             throw new InvalidOperationException("Card faces stayed visible during the answer.");
         SendKey(Key.Enter, true);
@@ -517,11 +521,16 @@ public partial class GameRoot
         FirstTable coinTable = ShowTable(null, null, saveProgress: false);
         ButtonControl(coinTable, "Монетка удачі").EmitSignal(Button.SignalName.Pressed);
         var coin = coinTable.GetNode<LuckGameOverlay>("ShiftInterlude");
+        Button secondGuest = Controls<Button>(coin).First(button => button.IsVisibleInTree() && button.Text.StartsWith("Віктор"));
+        secondGuest.EmitSignal(Button.SignalName.Pressed);
         ButtonControl(coin, "Решка").EmitSignal(Button.SignalName.Pressed);
-        await WaitUntil(() => HasText(coin, label => label.StartsWith("Удача гостя") && label.Contains('→')),
-            "The coin toss did not reveal the chosen guest's luck.");
+        await WaitUntil(() => HasText(coin, label => label.StartsWith("Удача гостя · Віктор") && label.Contains('→')),
+            "The coin toss did not reveal the chosen second guest's luck.");
         ButtonControl(coin, "До зміни").EmitSignal(Button.SignalName.Pressed);
-        GD.Print("SMOKE: PASS Optional slot reels, coin toss and return to the table");
+        if (!HasText(coinTable, label => label.Contains("Марта · Удача 50/100")) ||
+            HasText(coinTable, label => label.Contains("Віктор · Удача 50/100")))
+            throw new InvalidOperationException("The coin toss did not target only the selected second guest.");
+        GD.Print("SMOKE: PASS Optional slot reels, any-guest coin toss and return to the table");
         await Frame();
     }
 
@@ -604,49 +613,67 @@ public partial class GameRoot
                 throw new InvalidOperationException("A deck answer unlocked the wrong action.");
         }
 
-        var coinRules = ReadJson<CoinFlickConfig>("res://src/table/config/coin-flick.json") with
-        {
-            TargetScore = 1, MaximumShots = 1
-        };
+        var coinRules = ReadJson<CoinFlickConfig>("res://src/table/config/coin-flick.json").ForTrick();
         FirstTable coinTable = ShowTable(null, CasinoGameType.Blackjack);
         coinTable.Advance();
-        var forecast = new CoinFlick(coinRules, new SeededRandom(coinTable.TrickSeed(1)));
-        forecast.Start();
-        FlickShot shot = FindCleanShot(forecast, coinRules);
         OpenTrickForTest(coinTable, "Підглянути", "coins");
         var coins = coinTable.GetNode<CoinFlickOverlay>("ShiftInterlude");
+        if (Controls<HSlider>(coins).Any())
+            throw new InvalidOperationException("Coin flick must not show angle or power sliders.");
+        if (!HasText(coins, label => label.Contains("Круп'є (Ви) виграє") && label.Contains("Гість виграє") && label.Contains("Рикошет від склянки")))
+            throw new InvalidOperationException("Coin flick must clearly explain when croupier and guest win and the ricochet bonus.");
         ButtonControl(coins, "Почати партію").EmitSignal(Button.SignalName.Pressed);
-        for (int index = 0; index < shot.Source; index++)
-            ButtonControl(coins, "Інша фішка").EmitSignal(Button.SignalName.Pressed);
-        HSlider[] sliders = Controls<HSlider>(coins).ToArray();
-        sliders[0].Value = shot.Angle;
-        sliders[1].Value = shot.Power;
-        ButtonControl(coins, "Запустити фішку").EmitSignal(Button.SignalName.Pressed);
-        ulong deadline = Time.GetTicksMsec() + 4000;
-        while (coins.Result is null && Time.GetTicksMsec() < deadline)
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().NotifyMouseEntered();
+        var flickBoard = (Control)coins.FindChild("FlickBoard", owned: false);
+        Vector2 configured = new((float)coinRules.Width, (float)coinRules.Height);
+        float flickScale = Math.Min(flickBoard.Size.X / configured.X, flickBoard.Size.Y / configured.Y);
+        Vector2 CoinGlobal(FlickPoint point) => flickBoard.GetGlobalTransformWithCanvas() *
+            ((flickBoard.Size - configured * flickScale) / 2 + new Vector2((float)point.X, (float)point.Y) * flickScale);
+
+        bool checkedSingleHitNotWin = false;
+        ulong matchDeadline = Time.GetTicksMsec() + 15000;
+        while (coins.Result is null && Time.GetTicksMsec() < matchDeadline)
+        {
+            if (coins.Game.State == FlickState.Aiming && coins.Game.Actor == 0)
+            {
+                if (coins.Game.PlayerScore == 1)
+                    checkedSingleHitNotWin = true;
+                FlickShot shot = FindCleanShot(coins.Game, coinRules);
+                FlickPoint sourcePos = coins.Game.Coins[shot.Source].Position;
+                Vector2 start = CoinGlobal(sourcePos);
+                Vector2 pull = new Vector2((float)Math.Cos(shot.Angle), (float)Math.Sin(shot.Angle)) * (float)(shot.Power * 110.0) * flickScale;
+                SendClick(start, true);
+                MovePointer(start - pull);
+                SendClick(start - pull, false);
+            }
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (!checkedSingleHitNotWin)
+            throw new InvalidOperationException("A single direct hit should not immediately win the coin flick trick.");
         if (coins.Result is not true)
-            throw new InvalidOperationException("A clean single shot did not pass coin flick.");
+            throw new InvalidOperationException("Clean drag shots did not win the multi-point coin flick trick.");
         ButtonControl(coins, "Підглянути").EmitSignal(Button.SignalName.Pressed);
+        GetViewport().NotifyMouseExited();
         if (!HasText(coinTable, label => label.StartsWith("Підглядання вдалося")))
             throw new InvalidOperationException("Coin flick did not unlock the action.");
-        GD.Print("SMOKE: PASS Deck and one-shot coin flick resolve table tricks");
+        GD.Print("SMOKE: PASS Deck and multi-point drag coin flick resolve table tricks");
     }
 
-    private static FlickShot FindCleanShot(CoinFlick forecast, CoinFlickConfig rules)
+    private static FlickShot FindCleanShot(CoinFlick game, CoinFlickConfig rules)
     {
-        foreach (FlickCoin source in forecast.Coins)
+        var sources = game.Coins.Where(coin => coin.Available && (!game.Chain || coin.Id == game.Selected));
+        foreach (FlickCoin source in sources)
         {
-            foreach (FlickCoin target in forecast.Coins.Where(coin => coin.Id != source.Id))
+            foreach (FlickCoin target in game.Coins.Where(coin => coin.Available && coin.Id != source.Id))
             {
                 FlickPoint direction = target.Position - source.Position;
-                double angle = Math.Round(Mathf.PosMod(Math.Atan2(direction.Y, direction.X), Math.Tau), 2);
+                double angle = Mathf.PosMod(Math.Atan2(direction.Y, direction.X), Math.Tau);
                 double distance = Math.Max(0, direction.Length - 2 * rules.Radius);
-                double power = Math.Ceiling(100 * Math.Sqrt(2 * rules.Friction * (distance + 6)) / rules.MaximumSpeed) / 100;
-                if (power is < 0.05 or > 1)
-                    continue;
+                double power = Math.Clamp(Math.Sqrt(2 * rules.Friction * (distance + 8)) / rules.MaximumSpeed, rules.MinimumPower, 0.98);
                 var shot = new FlickShot(source.Id, angle, power, false);
-                if (forecast.Forecast(shot).State == FlickState.Won)
+                FlickForecast result = game.Forecast(shot);
+                if (result.Accepted && result.Result is { Awarded: > 0 })
                     return shot;
             }
         }

@@ -47,13 +47,15 @@ public partial class FirstTable
             return;
 
         int seed = unchecked(Seed * 397 + _shiftIndex * 101 + _completedRounds);
-        const int guest = 0;
         var random = new SeededRandom(seed);
+        GuestLuckChoice[] guests = Enumerable.Range(0, _guests.Length)
+            .Select(seat => new GuestLuckChoice(seat, GuestLabel(seat), _luck!.LuckOfGuest(seat)))
+            .ToArray();
         LuckGameOverlay game = id == "slot"
             ? new LuckGameOverlay(_luck!.DealerLuck, _luckGames!.SlotSymbolCount,
                 () => LuckMinigameEffects.SpinSlotMachine(_luck, LuckTarget.Dealer, _luckGames, random))
-            : new LuckGameOverlay(GuestLabel(guest), _luck!.LuckOfGuest(guest),
-                heads => LuckMinigameEffects.FlipCoin(_luck, LuckTarget.Guests, heads, _luckGames!, random, guest));
+            : new LuckGameOverlay(guests,
+                (seat, heads) => LuckMinigameEffects.FlipCoin(_luck!, LuckTarget.Guests, heads, _luckGames!, random, seat));
         game.Closed += CloseInterlude;
         game.Played += () =>
         {

@@ -218,7 +218,78 @@ var heldOutside = new WheelManipulation(liveWheelRules, WheelTool.Magnet, target
 heldOutside.Tick(0.2, held: true, paused: false);
 if (heldOutside.Dose != 0 || heldOutside.Charge >= 1 || heldOutside.Heat <= 0)
     throw new InvalidOperationException("Holding outside the arc must spend charge and heat without gaining strength.");
-Console.WriteLine("PASS: normal magnet can reach full strength safely on every sector");
+var singlePassMagnet = new WheelManipulation(liveWheelRules, WheelTool.Magnet, targetIndex: 18, radius: 2, assisted: false);
+singlePassMagnet.Tick(liveWheelRules.PeriodSeconds, held: false, paused: false);
+var onePassTest = new WheelManipulation(liveWheelRules, WheelTool.Magnet, targetIndex: 18, radius: 2, assisted: false);
+for (double t = 0; t < liveWheelRules.PeriodSeconds; t += 0.005)
+    onePassTest.Tick(0.005, held: onePassTest.Contact, paused: false);
+if (onePassTest.Strength >= liveWheelRules.DoseThresholds.Length)
+    throw new InvalidOperationException("A single pass through the magnet arc must not immediately reach full 3/3 strength.");
+var continuousHold = new WheelManipulation(liveWheelRules, WheelTool.Magnet, targetIndex: 18, radius: 2, assisted: false);
+continuousHold.Tick(1.2, held: true, paused: false);
+if (!continuousHold.Finish().Exposed)
+    throw new InvalidOperationException("Holding the magnet continuously without releasing must trigger overheat exposure.");
+Console.WriteLine("PASS: magnet requires multi-pass precision and reaches 3/3 safely on every sector");
+
+var liveDeckRules = JsonSerializer.Deserialize<DeckSpreadConfig>(
+    File.ReadAllText(Path.Combine(repoRoot, "src", "table", "config", "deck-check.json")), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load deck-check.json.");
+liveDeckRules.Validate();
+if (liveDeckRules.PreviewSeconds < 4.5 || liveDeckRules.ExtendedBonus < 1.5)
+    throw new InvalidOperationException("Deck spread preview must allow enough time to scan 12 shuffled cards.");
+Console.WriteLine($"PASS: deck check preview configured to {liveDeckRules.PreviewSeconds:0.0}s (+{liveDeckRules.ExtendedBonus:0.0}s extended)");
+
+var liveFlickConfig = JsonSerializer.Deserialize<CoinFlickConfig>(
+    File.ReadAllText(Path.Combine(repoRoot, "src", "table", "config", "coin-flick.json")), jsonOptions)
+    ?? throw new InvalidOperationException("Failed to load coin-flick.json.");
+liveFlickConfig.Validate();
+CoinFlickConfig trickFlickConfig = liveFlickConfig.ForTrick();
+if (trickFlickConfig.TargetScore < 3 || trickFlickConfig.MaximumShots < 6)
+    throw new InvalidOperationException("Trick coin flick must require multiple points rather than a single hit.");
+var bankBonusConfig = new CoinFlickConfig(
+    Title: "Рикошет",
+    Width: 720, Height: 400, Radius: 10, MaximumSpeed: 620, Friction: 450, Restitution: 0.9,
+    FixedStep: 1.0 / 240.0, StopSpeed: 1.5, MaximumRollingSeconds: 8, CollisionPasses: 3,
+    TargetScore: 3, MaximumShots: 16, MinimumPower: 0.05, OpponentThinkSeconds: 0.9,
+    OpponentOvershoot: 12, VisitorPrize: 5m, HitScore: 1, BankScore: 2, MaximumRunHits: 2, FoulPenalty: 1,
+    Profiles: new[] { new FlickOpponent("patient", "Обережний гість", 25, 0.12, 0.06) },
+    Layouts: new[]
+    {
+        new FlickLayout(
+            "bank_test",
+            new[] { new FlickPoint(200, 200), new FlickPoint(200, 310), new FlickPoint(560, 200), new FlickPoint(620, 310) },
+            new[] { new FlickCup(new FlickPoint(320, 255), 36) })
+    },
+    TrickTargetScore: 3, TrickMaximumShots: 16);
+bankBonusConfig.Validate();
+var directHitTest = new CoinFlick(bankBonusConfig, new SeededRandom(1));
+directHitTest.Start();
+directHitTest.Shoot(new FlickShot(0, Math.PI / 2, 0.6, BankCall: false));
+while (directHitTest.State == FlickState.Rolling)
+    directHitTest.Tick(bankBonusConfig.FixedStep);
+if (directHitTest.PlayerScore != 1 || directHitTest.State != FlickState.Aiming)
+    throw new InvalidOperationException("A single direct hit must score 1 point and must not immediately win.");
+var bankTest = new CoinFlick(bankBonusConfig, new SeededRandom(1));
+bankTest.Start();
+FlickShot? bankShot = null;
+for (double angle = -0.2; angle <= 1.0 && bankShot is null; angle += 0.01)
+{
+    for (double power = 0.55; power <= 0.95 && bankShot is null; power += 0.05)
+    {
+        var candidate = new FlickShot(0, angle, power, BankCall: false);
+        FlickForecast f = bankTest.Forecast(candidate);
+        if (f.Accepted && f.Result is { BankBeforeHit: true, Awarded: 2 })
+            bankShot = candidate;
+    }
+}
+if (bankShot is null)
+    throw new InvalidOperationException("Could not find a cup ricochet shot in the deterministic test layout.");
+bankTest.Shoot(bankShot);
+while (bankTest.State == FlickState.Rolling)
+    bankTest.Tick(bankBonusConfig.FixedStep);
+if (bankTest.PlayerScore != bankBonusConfig.BankScore || bankTest.Last is not { BankBeforeHit: true, Awarded: 2 })
+    throw new InvalidOperationException("Ricochet off a cup must automatically award the bonus score without a toggle.");
+Console.WriteLine("PASS: coin flick requires multi-point win and rewards automatic cup ricochet bonus");
 
 var roundLuckRules = JsonSerializer.Deserialize<RoundLuckRules>(
     File.ReadAllText(Path.Combine(repoRoot, "src", "table", "config", "round-luck.json")), jsonOptions)

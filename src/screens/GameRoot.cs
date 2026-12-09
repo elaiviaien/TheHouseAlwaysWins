@@ -330,7 +330,8 @@ public partial class GameRoot : Control
 
             LaunchFromCatalog("deck");
             StartExercise(_screenHost.GetChild<Control>(0));
-            await Snap("17-deck-answer", 1.55);
+            double deckWait = ReadJson<DeckSpreadConfig>("res://src/table/config/deck-check.json").PreviewSeconds + 0.25;
+            await Snap("17-deck-answer", deckWait);
 
             FirstTable summary = ShowTable(null, null, saveProgress: false);
             for (int step = 0; !summary.IsShiftFinished && step < 50; step++)

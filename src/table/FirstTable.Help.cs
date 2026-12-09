@@ -51,8 +51,8 @@ public partial class FirstTable
                 _helpAction.Text = BlackjackHelp(blackjack);
                 break;
             case CasinoGameType.Dice:
-                _helpTitle.Text = "Кості · коли казино забирає ставку";
-                _helpRules.Text = "Прохід: казино бере ставку на 2, 3, 12; платить ×2 на 7, 11; решта сум повертає ставку. Дубль: рівні грані платять ×4, різні залишають ставку казино.";
+                _helpTitle.Text = "Кості · суть гри за казино";
+                _helpRules.Text = "Ви хочете, щоб ставки гостей програли. Прохід: казино бере ставку на 2, 3, 12; платить ×2 на 7, 11; решта — повернення. Дубль: різні грані — казино бере ставку; пара — виплата ×4.";
                 _helpAction.Text = _roundSettled ? "У «Деталях» видно виплату кожному гостю."
                     : DiceHelp();
                 break;

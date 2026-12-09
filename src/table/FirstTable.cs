@@ -373,17 +373,18 @@ public partial class FirstTable : PanelContainer
         };
         _diceHoldBtn.ButtonUp += ReleaseDice;
         _diceRulesDialog = CreateHelpDialog("Ставки в костях");
-        _diceRulesDialog.DialogText = "Прохід · 7 або 11: виплата ×2. 2, 3 або 12: казино забирає ставку. Інша сума: повернення.\n\n" +
-            "Дубль · однакові числа: виплата ×4. Інакше казино забирає ставку.\n\n" +
-            "Приклад: на 1 і 2 обидва типи ставок програють. На 3 і 4 «Прохід» отримує виплату, а «Дубль» програє. " +
-            "Прибуток казино — всі ставки мінус усі виплати разом із поверненнями.";
+        _diceRulesDialog.DialogText = "Суть гри: гості ставлять на результат кидка двох кубиків. Ви граєте за казино — ваша мета, щоб ставки гостей програли й залишилися в касі.\n\n" +
+            "Прохід · сума 7 або 11: гість отримує виплату ×2. Сума 2, 3 або 12: казино забирає ставку. Інша сума (4–6, 8–10): повернення ставки.\n\n" +
+            "Дубль · однакові грані (1+1 … 6+6): виплата ×4. Різні грані: казино забирає ставку.\n\n" +
+            "Навіщо бортик і відскок: звичайний кидок випадковий. Підготовлений відскок підсилює грань першого кубика (Лівий → 1, Дальній → 5, Правий → 6), другий кубик лишається випадковим. " +
+            "Проти «Проходу» найвигідніший лівий бортик (грань 1 дає суми 2 і 3). Якщо всі поставили на «Дубль», бортик не допомагає — кидайте без трюку.";
         _diceRulesButton = AddTrickButton("Правила ставок",
-            () => _diceRulesDialog.PopupCentered(new Vector2I(600, 230)));
+            () => _diceRulesDialog.PopupCentered(new Vector2I(640, 320)));
 
         _slotBtn = AddTrickButton("Автомат удачі", () => OpenOptionalLuck("slot"));
         _slotBtn.TooltipText = "Зіграти в автомат, щоб змінити удачу круп'є.";
         _coinBtn = AddTrickButton("Монетка удачі", () => OpenOptionalLuck("coin"));
-        _coinBtn.TooltipText = "Підкинути монетку, щоб вплинути на удачу гостей.";
+        _coinBtn.TooltipText = "Підкинути монетку, щоб вплинути на удачу обраного гостя.";
         _exerciseButton = AddTrickButton("", OpenRoundExercise);
         _exerciseButton.TooltipText = "Тренування між раундами. Результат не змінює вашу кампанію.";
         BuildLuckHelp();
@@ -1167,7 +1168,7 @@ public partial class FirstTable : PanelContainer
                 {
                     var bet = _diceSeatBets[seat].Bet;
                     chips = Math.Clamp(bet.Stake / 3, 1, 10);
-                    extra = $"\n{(bet.DoubleBet ? "Дубль" : "Прохід")} · ставка {bet.Stake}";
+                    extra = $"\n{(bet.DoubleBet ? "Дубль (пара ×4)" : "Прохід (7, 11 ×2)")} · ставка {bet.Stake}";
                 }
 
                 _chipStacks[seat].SetCount(chips);

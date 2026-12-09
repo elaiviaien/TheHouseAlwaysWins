@@ -72,7 +72,10 @@ public partial class FirstTable
             : $"Набрано {maximumDose:0.00} с у золотій дузі.";
         _impactDetail.Text += "\nВідпускайте поза дугою: заряд зберігається, магніт охолоджується.";
         double timeLeft = Math.Max(0, rules.DurationSeconds - gesture.Elapsed);
-        bool onePass = maximumDose <= 2 * gesture.ContactHalfWidth * rules.PeriodSeconds;
+        double singlePassDose = 2 * gesture.ContactHalfWidth * rules.PeriodSeconds;
+        bool onePass = maximumDose <= singlePassDose;
+        bool nearOverheat = !exposed && gesture.Heat > 0 &&
+            gesture.Heat + rules.MagnetHeat * Math.Min(remainingDose, 0.12) >= rules.ExposureHeat;
         string next = !_magnetQualified
             ? onePass ? "Підготуйте магніт. Одного проходу дуги може вистачити."
                 : "Підготуйте магніт. Накопичуйте силу за кілька проходів."
@@ -80,7 +83,7 @@ public partial class FirstTable
             : gesture.Result is not null ? "Час вичерпано. Крутіть колесо."
             : gesture.Charge <= 0 ? "Заряд вичерпано. Крутіть колесо."
             : gesture.Charge < chargeForMaximum ? "Заряду вже замало для максимуму."
-            : !exposed && gesture.Heat + rules.MagnetHeat * remainingDose >= rules.ExposureHeat
+            : nearOverheat
                 ? "Відпустіть і дайте магніту охолонути."
             : gesture.Contact ? "Мітка в дузі. Тримайте магніт."
             : _magnetHeld ? "Поза дугою. Відпустіть магніт."
@@ -89,7 +92,7 @@ public partial class FirstTable
             ? $"{next} · {timeLeft:0.0} с" : next;
         _impactCue.AddThemeColorOverride("font_color", exposed ? NoirTheme.Danger
             : _magnetQualified && remainingDose > 0 && gesture.Contact && gesture.Result is null
-                && gesture.Charge >= chargeForMaximum && gesture.Heat + rules.MagnetHeat * remainingDose < rules.ExposureHeat
+                && gesture.Charge >= chargeForMaximum && !nearOverheat
                 ? new Color("82e2b0") : NoirTheme.Gold);
     }
 

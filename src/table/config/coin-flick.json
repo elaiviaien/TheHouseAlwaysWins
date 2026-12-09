@@ -20,16 +20,16 @@
     {
       "id": "patient",
       "title": "Обережний гість",
-      "errorChance": 35,
-      "angleError": 0.18,
-      "powerError": 0.07
+      "errorChance": 25,
+      "angleError": 0.12,
+      "powerError": 0.06
     },
     {
       "id": "bold",
       "title": "Самовпевнений гість",
-      "errorChance": 55,
-      "angleError": 0.3,
-      "powerError": 0.11
+      "errorChance": 40,
+      "angleError": 0.18,
+      "powerError": 0.08
     }
   ],
   "layouts": [
@@ -247,5 +247,7 @@
   "hitScore": 1,
   "bankScore": 2,
   "maximumRunHits": 2,
-  "foulPenalty": 1
+  "foulPenalty": 1,
+  "trickTargetScore": 3,
+  "trickMaximumShots": 16
 }

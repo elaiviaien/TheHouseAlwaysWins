@@ -22,14 +22,14 @@ public sealed record SleightRules(double ResultSeconds, double BoldWindowMultipl
             || BoldWindowMultiplier > 1 || PerfectThreshold > 1 || FocusRadius >= .5 || TraceRadius >= .5
             || !double.IsFinite(DifficultyWindowPenalty) || DifficultyWindowPenalty < 0
             || MaximumDifficulty < 0 || MaximumDifficulty * DifficultyWindowPenalty >= 1
-            || BoldRewardMultiplier < 1 || TimingHits < 1 || TrackSwaps < 1 || RhythmJitter >= RhythmSpacing || TraceNodes is < 4 or > 8 || TraceSeconds > 30
+            || BoldRewardMultiplier < 1 || TimingHits < 1 || TrackSwaps < 1 || RhythmJitter >= RhythmSpacing || TraceNodes is < 3 or > 8 || TraceSeconds > 30
             || Denominations is not { Length: 4 } || Denominations.Any(value => value <= 0) || Denominations.Distinct().Count() != 4)
             throw new ArgumentException("Invalid sleight rules.");
     }
 }
 
 public sealed record MicroChallengeConfig(double Duration, double PreviewSeconds, double Window,
-    double HoldSeconds, double GazePeriod, double GazeSafeSeconds, int SequenceLength, SleightRules Depth)
+    double HoldSeconds, double GazePeriod, double GazeSafeSeconds, int SequenceLength, SleightRules Depth, bool ForgivingTrace = false)
 {
     public void Validate()
     {
@@ -91,7 +91,10 @@ public sealed class MicroChallenge
     public double BeatAt(int index) => _beats[index];
     public double NextBeat => _beats[Math.Min(Step, _beats.Length - 1)];
     public bool RhythmReady => Math.Abs(Elapsed - NextBeat) <= Window / 2;
+    private readonly List<int> _memoryAnswer = new();
     public IReadOnlyList<int> Sequence => Array.AsReadOnly(_sequence);
+    public IReadOnlyList<int> MemoryAnswer => _memoryAnswer.AsReadOnly();
+    public bool MemoryReady => Input == MicroInput.Memory && Step == _sequence.Length;
     public IReadOnlyList<int> OriginalAmounts => Array.AsReadOnly(_amounts);
     public IReadOnlyList<int> Denominations => Array.AsReadOnly(Rules.Denominations);
     public bool TrackReady => Elapsed + 1e-9 >= ObserveSeconds + (Flash ? 0 : _exchanges.Length * Rules.SwapSeconds);
@@ -204,7 +207,7 @@ public sealed class MicroChallenge
     {
         if (!double.IsFinite(delta) || delta < 0) throw new ArgumentOutOfRangeException(nameof(delta));
         if (paused) { if (Input == MicroInput.Trace && Step > 0) _traceResume = true; ReleaseControls(); return; }
-        if (Finished) return;
+        if (Finished || MemoryReady) return;
         // Фіксований крок не дозволяє пропустити погляд, перегрів або межу ритму великим кадром.
         while (delta > 1e-9 && !Finished)
         {
@@ -236,7 +239,7 @@ public sealed class MicroChallenge
                     if (_held >= _config.HoldSeconds) Finish(true, "Ви втримали погляд і не видали себе.");
                     break;
                 case MicroInput.Trace:
-                    if (!Holding && Step > 0 && !_traceResume)
+                    if (!Holding && Step > 0 && !_traceResume && !_config.ForgivingTrace)
                     { Finish(false, "Ви відпустили предмет до завершення підміни."); break; }
                     if (Holding)
                     {
@@ -244,7 +247,12 @@ public sealed class MicroChallenge
                         SleightPoint target = TracePoints[Math.Min(Step, TracePoints.Count - 1)];
                         SleightPoint previous = TracePoints[Math.Max(0, Step - 1)];
                         if (SegmentDistance(ScaleTrace(Cursor), ScaleTrace(previous), ScaleTrace(target)) > TraceRadius)
-                        { Finish(false, "Рука вийшла за прикриття: проведіть предмет уздовж лінії."); break; }
+                        {
+                            _stable = 0;
+                            if (!_config.ForgivingTrace)
+                                Finish(false, "Рука вийшла за прикриття: проведіть предмет уздовж лінії.");
+                            break;
+                        }
                         _stable = Distance(ScaleTrace(Cursor), ScaleTrace(target)) <= TraceRadius / 2 ? _stable + slice : 0;
                         if (_stable >= Rules.TraceDwell)
                         { _stable = 0; if (++Step == TracePoints.Count) Finish(true, "Предмет проведено під прикриттям руки."); }
@@ -265,10 +273,16 @@ public sealed class MicroChallenge
         {
             case MicroInput.Timing:
                 double error = Math.Abs(Position - Target) / (Window / 2);
-                if (error > 1) Finish(false, "Імпульс пройшов повз сектор. Дочекайтеся наступного проходу маркера.");
+                if (error > 1) Finish(false, "Імпульс пройшов повз сектор. Магніт вимкнено. Поверніться до колеса.");
                 else { Sample(1 - error); if (++Step >= RequiredHits) Finish(true, "Усі імпульси спрямовано в потрібні сектори."); }
                 break;
             case MicroInput.Memory:
+                if (!MemoryReady && choice is >= 0 and < 4)
+                {
+                    _memoryAnswer.Add(choice);
+                    Step++;
+                }
+                break;
             case MicroInput.Sequence:
                 if (choice != _sequence[Step]) { Finish(false, "Обрано інший рух або знак."); break; }
                 if (Input == MicroInput.Sequence)
@@ -276,7 +290,7 @@ public sealed class MicroChallenge
                     if (!RhythmReady) { Finish(false, "Рух поза ритмом: натискайте на лінії удару."); break; }
                     Sample(1 - Math.Abs(Elapsed - NextBeat) / (Window / 2));
                 }
-                if (++Step == _sequence.Length) Finish(true, Input == MicroInput.Memory ? "Шифр відтворено без помилки." : "Ритм не збито: колоду заряджено.");
+                if (++Step == _sequence.Length) Finish(true, "Ритм не збито: колоду заряджено.");
                 break;
             case MicroInput.Aim:
                 double deviation = Math.Abs((Step == 0 ? Cursor.Y : Cursor.X) - Target) / (Window / 2);
@@ -298,6 +312,28 @@ public sealed class MicroChallenge
                 break;
         }
     }
+    public void EraseMemoryDigit()
+    {
+        if (Input != MicroInput.Memory || Finished || Step == 0)
+            return;
+        _memoryAnswer.RemoveAt(--Step);
+    }
+
+    public void ConfirmMemory()
+    {
+        if (!MemoryReady || Finished)
+            return;
+
+        for (int i = 0; i < _sequence.Length; i++)
+        {
+            if (_memoryAnswer[i] == _sequence[i])
+                continue;
+            Finish(false, $"Помилка в цифрі №{i + 1}.");
+            return;
+        }
+        Finish(true, "Шифр відтворено без помилки.");
+    }
+
     public void Cancel() { if (!Finished) Finish(false, "Ви відступили до завершення руху."); }
     private void Sample(double precision) { _precision = (_precision * _samples + precision) / ++_samples; }
     private void Finish(bool success, string reason) { Finished = true; Success = success; Reason = reason; ReleaseControls(); }

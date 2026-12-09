@@ -22,14 +22,17 @@ public sealed record CoinFlickConfig(string Title, double Width, double Height, 
     double Restitution, double FixedStep, double StopSpeed, double MaximumRollingSeconds, int CollisionPasses, int TargetScore,
     int MaximumShots, double MinimumPower, double OpponentThinkSeconds, double OpponentOvershoot, decimal VisitorPrize,
     int HitScore, int BankScore, int MaximumRunHits, int FoulPenalty,
-    FlickOpponent[] Profiles, FlickLayout[] Layouts)
+    FlickOpponent[] Profiles, FlickLayout[] Layouts, int TrickTargetScore = 2, int TrickMaximumShots = 16)
 {
+    public CoinFlickConfig ForTrick() => this with { TargetScore = TrickTargetScore, MaximumShots = TrickMaximumShots };
+
     public void Validate()
     {
         double[] positive = { Width, Height, Radius, MaximumSpeed, Friction, Restitution, FixedStep, StopSpeed, MaximumRollingSeconds, MinimumPower, OpponentThinkSeconds, OpponentOvershoot };
         if (string.IsNullOrWhiteSpace(Title) || positive.Any(n => !double.IsFinite(n) || n <= 0) || Restitution > 1 || MinimumPower >= 1
             || MaximumSpeed * FixedStep > Radius / 2 || MaximumSpeed * MinimumPower <= StopSpeed || Width < Radius * 10 || Height < Radius * 10
             || MaximumRollingSeconds <= MaximumSpeed / Friction || CollisionPasses is < 1 or > 8 || TargetScore < 1 || MaximumShots < TargetScore
+            || TrickTargetScore < 2 || TrickTargetScore > TargetScore || TrickMaximumShots < TrickTargetScore
             || HitScore < 1 || BankScore <= HitScore || MaximumRunHits < 1 || FoulPenalty < 1
             || VisitorPrize <= 0 || VisitorPrize != decimal.Round(VisitorPrize, 2) || Layouts is null || Layouts.Length == 0 || Profiles is null || Profiles.Length == 0
             || Profiles.Any(p => p is null || string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Title) || p.ErrorChance is < 0 or > 100
@@ -245,10 +248,14 @@ public sealed class CoinFlick
         {
             var contact = _contacts.Single(); collected = contact.First == _source ? contact.Second : contact.First;
             _coins[collected.Value] = _coins[collected.Value] with { Collected = true };
-            awarded = _bankCall ? _rules.BankScore : _rules.HitScore;
+            bool ricochet = _bankBeforeHit;
+            awarded = ricochet ? _rules.BankScore : _rules.HitScore;
             if (Actor == 0) PlayerScore += awarded; else OpponentScore += awarded;
             RunHits++;
-            Reason = _bankCall ? $"Рикошет підтверджено: +{awarded}. Ціль зібрано." : $"Чисте влучання: +{awarded}. Ціль зібрано.";
+            int bonus = awarded - _rules.HitScore;
+            Reason = ricochet
+                ? $"Рикошет від склянки: +{awarded} (бонус +{bonus}). Ціль зібрано."
+                : $"Чисте влучання: +{awarded}. Ціль зібрано.";
         }
         else if (newlyFallen.Length > 0)
         { if (Actor == 0) OpponentScore += _rules.FoulPenalty; else PlayerScore += _rules.FoulPenalty; Reason = $"Фішка впала зі столу: +{_rules.FoulPenalty} супернику й передача ходу."; }
@@ -262,10 +269,18 @@ public sealed class CoinFlick
             Array.AsReadOnly(newlyFallen), collected, _cupContacts.Count, _sourceCups.Count, _bankCall, _bankBeforeHit, awarded, RunHits,
             PlayerScore, OpponentScore, keepTurn, Reason);
         Chain = keepTurn;
-        if (PlayerScore >= _rules.TargetScore) { State = FlickState.Won; Reason = "Ваша серія перемогла. Гість визнає результат."; }
-        else if (OpponentScore >= _rules.TargetScore) { State = FlickState.Lost; Reason = "Гість виграв партію. Можна повернутися або спробувати іншу тактику."; }
+        if (PlayerScore >= _rules.TargetScore) { State = FlickState.Won; Reason = $"Ви (круп'є) перемогли {PlayerScore}:{OpponentScore} — першим набрали {_rules.TargetScore} оч."; }
+        else if (OpponentScore >= _rules.TargetScore) { State = FlickState.Lost; Reason = $"Гість переміг {OpponentScore}:{PlayerScore} — першим набрав {_rules.TargetScore} оч."; }
         else if (_coins.Count(c => c.Available) < 2 || Shots >= _rules.MaximumShots)
-        { State = PlayerScore == OpponentScore ? FlickState.Draw : PlayerScore > OpponentScore ? FlickState.Won : FlickState.Lost; Reason = "Партію завершено за рахунком: доступні фішки або поштовхи вичерпано."; }
+        {
+            State = PlayerScore == OpponentScore ? FlickState.Draw : PlayerScore > OpponentScore ? FlickState.Won : FlickState.Lost;
+            Reason = State switch
+            {
+                FlickState.Won => $"Фішки або удари вичерпано. Ви (круп'є) перемогли за рахунком {PlayerScore}:{OpponentScore}.",
+                FlickState.Lost => $"Фішки або удари вичерпано. Гість переміг за рахунком {OpponentScore}:{PlayerScore}.",
+                _ => $"Фішки або удари вичерпано. Нічия {PlayerScore}:{OpponentScore} — перемоги немає."
+            };
+        }
         else { if (!keepTurn) { Actor = 1 - Actor; RunHits = 0; } PrepareTurn(); }
     }
     private readonly HashSet<int> _fallenBefore = new();

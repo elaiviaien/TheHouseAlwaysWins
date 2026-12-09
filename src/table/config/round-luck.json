@@ -1,0 +1,10 @@
+{
+  "maximumInfluencePercent": 95,
+  "candidateCount": 5,
+  "quietTrickGain": 3,
+  "slotJackpotDelta": 6,
+  "slotPairDelta": 3,
+  "slotMissPenalty": 3,
+  "coinWinDelta": 3,
+  "coinLossPenalty": 3
+}

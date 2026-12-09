@@ -31,6 +31,8 @@ public sealed class CardDeck
 
     public int RemainingCount => _cards.Count;
 
+    internal bool Contains(Card card) => _cards.Contains(card);
+
     public Card Draw()
     {
         EnsureNotEmpty();
